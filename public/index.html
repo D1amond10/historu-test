@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тесты</title>
+<style>
+:root {
+  --accent: #2563eb; --bg: #f4f6fb; --card: #fff; --muted: #6b7280;
+  --ok: #16a34a; --bad: #dc2626; --border: #e5e7eb; --warn-bg: #fef3c7; --warn-bd: #f59e0b;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: #111827; line-height: 1.5;
+}
+.topbar {
+  background: #fff; border-bottom: 1px solid var(--border); padding: 12px 16px;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+}
+.topbar a { color: #111827; font-weight: 600; text-decoration: none; }
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+main { max-width: 860px; margin: 24px auto; padding: 0 16px; }
+
+.home { text-align: center; margin-top: 60px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 24px; }
+.big-card {
+  background: var(--card); border-radius: 14px; padding: 28px; text-decoration: none; color: #111827;
+  display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+.big-card span { font-size: 40px; }
+.big-card:hover { outline: 2px solid var(--accent); }
+
+.card {
+  background: var(--card); border-radius: 12px; padding: 16px 20px; margin-bottom: 16px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05);
+}
+.banner {
+  background: var(--warn-bg); border: 1px solid var(--warn-bd); border-radius: 10px;
+  padding: 12px 16px; margin: 16px auto; max-width: 860px; font-size: 14px;
+}
+.sticky { position: sticky; top: 0; z-index: 1; text-align: center; font-weight: 600; }
+
+.btn {
+  display: inline-block; background: var(--accent); color: #fff; border: 0; border-radius: 8px;
+  padding: 10px 16px; font: inherit; font-size: 15px; cursor: pointer; text-decoration: none;
+}
+.btn.secondary { background: #e5e7eb; color: #111827; }
+.btn.danger { background: var(--bad); }
+.btn.small { padding: 6px 10px; font-size: 14px; }
+.btn.big { width: 100%; padding: 14px; font-size: 17px; margin-top: 8px; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+label { display: block; margin-bottom: 8px; font-size: 14px; color: #374151; }
+input[type=text], input[type=password], input[type=number], textarea, select {
+  width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px;
+  font: inherit; font-size: 16px; margin: 4px 0 8px; background: #fff;
+}
+.check { display: flex; align-items: center; gap: 8px; }
+.check input { width: auto; margin: 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.row label { flex: 1; min-width: 200px; }
+.between { justify-content: space-between; }
+
+.q-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.q-card label { min-width: 0; }
+.opt-row { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.opt-row input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; }
+.opt-row input[type=text] { margin: 2px 0; }
+.opt { display: block; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin: 6px 0; cursor: pointer; }
+.opt input { margin-right: 8px; }
+
+.item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 0;
+        border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.muted { color: var(--muted); font-size: 14px; }
+.hint { color: var(--muted); font-size: 13px; }
+.error { color: var(--bad); }
+.ok { color: var(--ok); font-weight: 600; }
+
+details summary { cursor: pointer; color: var(--muted); font-size: 14px; margin: 6px 0 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<div id="configWarning" class="banner" hidden>
+  <strong>Firebase ещё не настроен.</strong> Открой файл и вставь свой <code>firebaseConfig</code> из Firebase Console (раздел Project settings → Your apps → Web app).
+</div>
+
+<div id="homeView">
+  <main class="home">
+    <h1>📝 Тесты</h1>
+    <p class="muted">Учитель создаёт тест, ученик проходит его по ссылке, результаты приходят автоматически.</p>
+    <div class="cards">
+      <a class="big-card" href="#teacher">
+        <span>👩‍🏫</span>
+        <strong>Я учитель</strong>
+        <small class="muted">Создать тесты, получить ссылку, смотреть результаты</small>
+      </a>
+      <a class="big-card" href="#student">
+        <span>🎒</span>
+        <strong>Я ученик</strong>
+        <small class="muted">Открыть тест по ссылке от учителя</small>
+      </a>
+    </div>
+  </main>
+</div>
+
+<div id="teacherView" hidden>
+  <header class="topbar">
+    <a href="#home">📝 Тесты</a>
+    <div class="topbar-right">
+      <span class="muted">Кабинет учителя</span>
+      <button id="logoutBtn" class="btn secondary small" type="button" hidden>Выйти</button>
+    </div>
+  </header>
+  <main>
+    <section id="authSec" class="card" hidden>
+      <h2 style="margin-top:0">Вход в кабинет учителя</h2>
+      <p class="muted">При первом входе придумай пароль (от 6 символов) и нажми «Создать пароль». В дальнейшем просто вводи пароль и нажимай «Войти».</p>
+      <label>Пароль учителя
+        <input id="authPass" type="password" minlength="6" autocomplete="current-password" placeholder="Минимум 6 символов">
+      </label>
+      <details>
+        <summary>Указать свой логин / Email (необязательно)</summary>
+        <label>Логин или Email
+          <input id="authEmail" type="text" autocomplete="username" placeholder="По умолчанию: teacher@quiz.local">
+        </label>
+      </details>
+      <div class="row">
+        <button id="loginBtn" class="btn" type="button">Войти</button>
+        <button id="registerBtn" class="btn secondary" type="button">Создать пароль (первый вход)</button>
+      </div>
+      <p id="authMsg" class="error" hidden></p>
+    </section>
+
+    <section id="listSec" class="card" hidden>
+      <div class="row between">
+        <h2 style="margin:0">Мои тесты</h2>
+        <button id="newBtn" class="btn" type="button">+ Новый тест</button>
+      </div>
+      <div id="testList"></div>
+      <p class="hint">Тесты и результаты сохраняются в облачной базе Firebase и доступны с любого устройства после входа по паролю.</p>
+    </section>
+
+    <section id="editorSec" class="card" hidden>
+      <h2 id="editorTitle">Новый тест</h2>
+      <label>Название
+        <input id="tTitle" type="text" maxlength="200">
+      </label>
+      <label>Описание
+        <textarea id="tDesc" rows="2" maxlength="2000"></textarea>
+      </label>
+      <div class="row">
+        <label>Время, минут (пусто — без ограничения)
+          <input id="tTime" type="number" min="1" max="1440">
+        </label>
+        <label class="check">
+          <input id="tShuffle" type="checkbox"> Перемешивать вопросы и варианты
+        </label>
+      </div>
+
+      <h3>Вопросы</h3>
+      <div id="tQuestions"></div>
+      <div class="row">
+        <button id="addQ" class="btn secondary" type="button">+ Вопрос</button>
+      </div>
+      <p id="editorMsg" class="error" hidden></p>
+      <div class="row">
+        <button id="saveBtn" class="btn" type="button">Сохранить тест</button>
+        <button id="cancelBtn" class="btn secondary" type="button">Отмена</button>
+      </div>
+    </section>
+
+    <section id="detailSec" hidden>
+      <div class="card">
+        <div class="row between">
+          <h2 id="detailTitle" style="margin:0"></h2>
+          <button id="backBtn" class="btn secondary small" type="button">← К списку</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Ссылка для учеников</h3>
+        <textarea id="shareLink" rows="2" readonly></textarea>
+        <button id="copyLink" class="btn" type="button">Скопировать ссылку</button>
+        <p id="linkCopyMsg" class="muted"></p>
+        <p class="hint">В ссылке нет правильных ответов. Отправь её ученикам в чате класса.</p>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Результаты</h3>
+        <p class="muted">Ответы учеников появляются здесь автоматически сразу после отправки теста.</p>
+        <div class="row">
+          <button id="exportCsv" class="btn secondary" type="button">Скачать CSV</button>
+          <button id="clearResults" class="btn danger" type="button">Очистить результаты</button>
+        </div>
+        <p id="resMsg" class="muted"></p>
+        <div class="table-wrap"><table id="resTable"></table></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="studentView" hidden>
+  <header class="topbar">
+    <a href="#home">📝 Тесты</a>
+  </header>
+  <main>
+    <section id="enter" class="card" hidden>
+      <h2 style="margin-top:0">Открыть тест</h2>
+      <p class="muted">Вставь ссылку или код теста, который дал учитель.</p>
+      <input id="linkInput" type="text" placeholder="Вставь ссылку сюда">
+      <button id="openBtn" class="btn" type="button">Открыть</button>
+      <p id="linkError" class="error" hidden></p>
+    </section>
+
+    <section id="intro" class="card" hidden>
+      <h2 id="introTitle" style="margin-top:0"></h2>
+      <p id="introDesc" class="muted"></p>
+      <p id="introMeta" class="muted"></p>
+      <label>Имя и фамилия
+        <input id="sName" type="text" maxlength="100" autocomplete="off">
+      </label>
+      <label>Класс
+        <input id="sClass" type="text" maxlength="20" placeholder="например, 7А" autocomplete="off">
+      </label>
+      <button id="startBtn" class="btn" type="button">Начать</button>
+      <p id="introError" class="error" hidden></p>
+    </section>
+
+    <section id="test" hidden>
+      <div class="card sticky"><span id="timer"></span></div>
+      <form id="quizForm">
+        <div id="sQuestions"></div>
+        <p id="submitError" class="error" hidden></p>
+        <button id="submitBtn" class="btn big" type="submit">Отправить ответы</button>
+      </form>
+    </section>
+
+    <section id="done" class="card" hidden>
+      <h2 style="margin-top:0">Ответы отправлены ✅</h2>
+      <p class="ok">Работа сохранена! Учитель уже видит твой результат.</p>
+      <p class="muted" id="doneMeta"></p>
+    </section>
+  </main>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  addDoc,
+  query,
+  where,
+  writeBatch,
+  onSnapshot,
+} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+
+// ===== НАСТРОЙКА FIREBASE =====
+const firebaseConfig = {
+  apiKey: "AIzaSyCGSr8V6eAvd4TH6YlTry4WjeQSisytHh8",
+  authDomain: "history-test-34e94.firebaseapp.com",
+  projectId: "history-test-34e94",
+  storageBucket: "history-test-34e94.firebasestorage.app",
+  messagingSenderId: "316571021206",
+  appId: "1:316571021206:web:c6f74130c505f4a31ff7b7",
+  measurementId: "G-LLD83V881R"
+};
+
+const DEFAULT_TEACHER_DOMAIN = "quiz.local";
+const DEFAULT_TEACHER_LOGIN = "teacher";
+
+const isConfigured = Boolean(
+  firebaseConfig.apiKey && !String(firebaseConfig.apiKey).startsWith("YOUR_")
+);
+
+const $ = (id) => document.getElementById(id);
+
+let app = null;
+let auth = null;
+let db = null;
+let currentUser = null;
+let authReady = false;
+
+if (isConfigured) {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+} else {
+  $("configWarning").hidden = false;
+}
+
+// ===== Общие утилиты =====
+function uid() {
+  return Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function publicTest(t) {
+  return {
+    id: t.id,
+    title: t.title,
+    description: t.description,
+    timeLimit: t.timeLimit,
+    shuffle: t.shuffle,
+    questions: t.questions.map((q) => ({
+      id: q.id,
+      type: q.type,
+      text: q.text,
+      points: q.points,
+      options: q.type === "text" ? [] : q.options.map((o) => ({ id: o.id, text: o.text })),
+    })),
+  };
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function norm(s) {
+  return String(s).trim().toLowerCase().split(/\s+/).join(" ");
+}
+
+function sameSet(a, b) {
+  return a.length === b.length && a.every((x) => b.includes(x));
+}
+
+function gradeFor(percent) {
+  if (percent >= 90) return 5;
+  if (percent >= 70) return 4;
+  if (percent >= 50) return 3;
+  return 2;
+}
+
+function gradeAttempt(test, result) {
+  let score = 0;
+  let max = 0;
+  const details = test.questions.map((q) => {
+    max += q.points;
+    const a = (result.answers && result.answers[q.id]) || {};
+    const correctIds = q.options.filter((o) => o.correct).map((o) => o.id);
+    let ok = false;
+
+    if (q.type === "text") {
+      const accepted = q.options.filter((o) => o.correct).map((o) => norm(o.text));
+      ok = !!a.text && accepted.includes(norm(a.text));
+    } else {
+      const selected = a.selected || [];
+      ok = correctIds.length > 0 && sameSet(selected, correctIds)
+        && (q.type === "multiple" || correctIds.length === 1);
+    }
+
+    const earned = ok ? q.points : 0;
+    score += earned;
+    return { ok, earned };
+  });
+
+  const percent = max ? Math.round((score / max) * 100) : 0;
+  return { score, max, percent, grade: gradeFor(percent), details };
+}
+
+function formatDate(ms) {
+  return new Date(ms).toLocaleString("ru-RU", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+const VIEWS = ["homeView", "teacherView", "studentView"];
+function showView(id, title) {
+  VIEWS.forEach((v) => { $(v).hidden = v !== id; });
+  document.title = title;
+  window.scrollTo(0, 0);
+}
+
+// ===== Кабинет учителя =====
+const Teacher = (function () {
+  const TYPES = [
+    { v: "single", l: "Один правильный вариант" },
+    { v: "multiple", l: "Несколько правильных" },
+    { v: "text", l: "Короткий ответ" },
+  ];
+
+  let tests = [];
+  let draft = null;
+  let currentId = null;
+  let currentResults = [];
+  let resultsUnsub = null;
+
+  const SECTIONS = ["authSec", "listSec", "editorSec", "detailSec"];
+  function showSection(id) {
+    if (id !== "detailSec") stopResultsListener();
+    SECTIONS.forEach((s) => { $(s).hidden = s !== id; });
+    window.scrollTo(0, 0);
+  }
+
+  function stopResultsListener() {
+    if (resultsUnsub) {
+      resultsUnsub();
+      resultsUnsub = null;
+    }
+  }
+
+  function resolveEmail() {
+    const raw = $("authEmail").value.trim();
+    const login = raw || DEFAULT_TEACHER_LOGIN;
+    return login.includes("@") ? login : `${login}@${DEFAULT_TEACHER_DOMAIN}`;
+  }
+
+  function setAuthError(msg) {
+    $("authMsg").textContent = msg;
+    $("authMsg").hidden = !msg;
+  }
+
+  function authErrorMessage(err) {
+    const code = err && err.code;
+    if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+      return "Неверный пароль или логин.";
+    }
+    if (code === "auth/email-already-in-use") {
+      return "Пароль для этого логина уже создан. Нажми «Войти».";
+    }
+    if (code === "auth/weak-password") {
+      return "Пароль должен быть не короче 6 символов.";
+    }
+    if (code === "auth/too-many-requests") {
+      return "Слишком много попыток. Подожди немного и попробуй снова.";
+    }
+    if (code === "auth/operation-not-allowed") {
+      return "Включи вход Email/Password в Firebase Console → Authentication → Sign-in method.";
+    }
+    return `Ошибка входа: ${err?.message || "попробуй ещё раз"}`;
+  }
+
+  async function handleAuth(isRegister) {
+    if (!isConfigured) {
+      return setAuthError("Сначала вставь firebaseConfig в код файла.");
+    }
+    const pass = $("authPass").value;
+    if (pass.length < 6) {
+      return setAuthError("Пароль должен быть не короче 6 символов.");
+    }
+    setAuthError("");
+    $("loginBtn").disabled = true;
+    $("registerBtn").disabled = true;
+    try {
+      const email = resolveEmail();
+      if (isRegister) {
+        await createUserWithEmailAndPassword(auth, email, pass);
+      } else {
+        await signInWithEmailAndPassword(auth, email, pass);
+      }
+      $("authPass").value = "";
+    } catch (err) {
+      setAuthError(authErrorMessage(err));
+    } finally {
+      $("loginBtn").disabled = false;
+      $("registerBtn").disabled = false;
+    }
+  }
+
+  $("loginBtn").onclick = () => handleAuth(false);
+  $("registerBtn").onclick = () => handleAuth(true);
+  $("authPass").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") handleAuth(false);
+  });
+
+  $("logoutBtn").onclick = async () => {
+    stopResultsListener();
+    tests = [];
+    draft = null;
+    currentId = null;
+    currentResults = [];
+    if (auth) await signOut(auth);
+  };
+
+  async function enter() {
+    if (!isConfigured) {
+      $("logoutBtn").hidden = true;
+      showSection("authSec");
+      return;
+    }
+    if (!authReady) return;
+    if (!currentUser) {
+      $("logoutBtn").hidden = true;
+      showSection("authSec");
+      return;
+    }
+    $("logoutBtn").hidden = false;
+    await renderList();
+  }
+
+  async function renderList() {
+    showSection("listSec");
+    $("testList").innerHTML = `<p class="muted">Загрузка тестов...</p>`;
+    try {
+      const q = query(collection(db, "tests"), where("ownerUid", "==", currentUser.uid));
+      const snap = await getDocs(q);
+      tests = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+      $("testList").innerHTML = tests.length
+        ? tests.map((t) => `
+          <div class="item">
+            <div>
+              <strong>${escapeHtml(t.title)}</strong>
+              <div class="muted">${t.questions.length} вопр.${t.timeLimit ? ` · ${t.timeLimit} мин` : ""}</div>
+            </div>
+            <div class="row">
+              <button class="btn secondary small" type="button" data-act="open" data-id="${t.id}">Ссылка и результаты</button>
+              <button class="btn secondary small" type="button" data-act="edit" data-id="${t.id}">Изменить</button>
+              <button class="btn danger small" type="button" data-act="del" data-id="${t.id}">Удалить</button>
+            </div>
+          </div>`).join("")
+        : `<p class="muted">Тестов пока нет. Нажми «Новый тест».</p>`;
+    } catch (err) {
+      $("testList").innerHTML = `<p class="error">Не удалось загрузить тесты: ${escapeHtml(err.message)}</p>`;
+    }
+  }
+
+  async function deleteTestWithResults(id) {
+    const resSnap = await getDocs(collection(db, "tests", id, "results"));
+    const refs = resSnap.docs.map((d) => d.ref);
+    for (let i = 0; i < refs.length; i += 400) {
+      const batch = writeBatch(db);
+      refs.slice(i, i + 400).forEach((r) => batch.delete(r));
+      await batch.commit();
+    }
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "tests", id));
+    batch.delete(doc(db, "publicTests", id));
+    await batch.commit();
+  }
+
+  $("testList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const id = btn.dataset.id;
+    if (btn.dataset.act === "open") openDetail(id);
+    if (btn.dataset.act === "edit") openEditor(id);
+    if (btn.dataset.act === "del") {
+      if (!confirm("Удалить тест и все его результаты?")) return;
+      btn.disabled = true;
+      try {
+        await deleteTestWithResults(id);
+        await renderList();
+      } catch (err) {
+        alert(`Ошибка удаления: ${err.message}`);
+        btn.disabled = false;
+      }
+    }
+  });
+
+  $("newBtn").onclick = () => openEditor(null);
+  $("backBtn").onclick = () => renderList();
+  $("cancelBtn").onclick = () => renderList();
+
+  function newOption(correct = false) {
+    return { id: uid(), text: "", correct };
+  }
+
+  function newQuestion() {
+    return { id: uid(), type: "single", text: "", points: 1, options: [newOption(), newOption()] };
+  }
+
+  function openEditor(id) {
+    const existing = id ? tests.find((t) => t.id === id) : null;
+    draft = existing
+      ? structuredClone(existing)
+      : { id: null, title: "", description: "", timeLimit: null, shuffle: false,
+          questions: [newQuestion()], createdAt: null };
+
+    $("editorTitle").textContent = existing ? "Редактирование теста" : "Новый тест";
+    $("tTitle").value = draft.title;
+    $("tDesc").value = draft.description;
+    $("tTime").value = draft.timeLimit || "";
+    $("tShuffle").checked = !!draft.shuffle;
+    $("editorMsg").hidden = true;
+    renderQuestions();
+    showSection("editorSec");
+  }
+
+  function renderQuestions() {
+    $("tQuestions").innerHTML = draft.questions.map((q, qi) => `
+      <div class="q-card">
+        <div class="row between">
+          <strong>Вопрос ${qi + 1}</strong>
+          <button class="btn danger small" type="button" data-action="del-q" data-qi="${qi}">Удалить вопрос</button>
+        </div>
+        <div class="row">
+          <label style="flex:2">Тип вопроса
+            <select data-field="type" data-qi="${qi}">
+              ${TYPES.map((t) => `<option value="${t.v}"${t.v === q.type ? " selected" : ""}>${t.l}</option>`).join("")}
+            </select>
+          </label>
+          <label style="flex:0 0 110px;min-width:0">Баллы
+            <input type="number" min="1" value="${q.points}" data-field="points" data-qi="${qi}">
+          </label>
+        </div>
+        <label>Текст вопроса
+          <textarea rows="2" data-field="text" data-qi="${qi}">${escapeHtml(q.text)}</textarea>
+        </label>
+        <div>
+          ${q.options.map((o, oi) => `
+            <div class="opt-row">
+              <input type="checkbox" data-field="correct" data-qi="${qi}" data-oi="${oi}"
+                     title="Правильный" ${o.correct ? "checked" : ""}>
+              <input type="text" data-field="optText" data-qi="${qi}" data-oi="${oi}"
+                     value="${escapeHtml(o.text)}"
+                     placeholder="${q.type === "text" ? "Допустимый ответ" : "Вариант ответа"}">
+              <button class="btn danger small" type="button" data-action="del-opt" data-qi="${qi}" data-oi="${oi}">✕</button>
+            </div>`).join("")}
+          <button class="btn secondary small" type="button" data-action="add-opt" data-qi="${qi}">+ вариант</button>
+        </div>
+        <p class="hint">${q.type === "text"
+          ? "Галочкой отметь допустимые ответы: ученик получит балл, если напишет любой из них (регистр не важен)."
+          : "Галочкой отметь правильные варианты."}</p>
+      </div>`).join("") || `<p class="muted">Вопросов нет.</p>`;
+  }
+
+  $("tQuestions").addEventListener("input", (e) => {
+    const el = e.target;
+    const q = draft.questions[+el.dataset.qi];
+    if (!q) return;
+    if (el.dataset.field === "text") q.text = el.value;
+    if (el.dataset.field === "points") q.points = Math.max(1, parseInt(el.value, 10) || 1);
+    if (el.dataset.field === "optText") q.options[+el.dataset.oi].text = el.value;
+  });
+
+  $("tQuestions").addEventListener("change", (e) => {
+    const el = e.target;
+    const q = draft.questions[+el.dataset.qi];
+    if (!q) return;
+    if (el.dataset.field === "type") {
+      q.type = el.value;
+      renderQuestions();
+    }
+    if (el.dataset.field === "correct") q.options[+el.dataset.oi].correct = el.checked;
+  });
+
+  $("tQuestions").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+    const qi = +btn.dataset.qi;
+    const action = btn.dataset.action;
+    if (action === "del-q") draft.questions.splice(qi, 1);
+    if (action === "add-opt") draft.questions[qi].options.push(newOption());
+    if (action === "del-opt") draft.questions[qi].options.splice(+btn.dataset.oi, 1);
+    renderQuestions();
+  });
+
+  $("addQ").onclick = () => {
+    draft.questions.push(newQuestion());
+    renderQuestions();
+  };
+
+  function showEditorError(msg) {
+    $("editorMsg").textContent = msg;
+    $("editorMsg").hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  function validateTest(test) {
+    if (!test.title) return "Укажи название теста.";
+    if (!test.questions.length) return "Добавь хотя бы один вопрос.";
+    if (test.questions.length > 200) return "Максимум 200 вопросов в одном тесте.";
+    for (let i = 0; i < test.questions.length; i++) {
+      const q = test.questions[i];
+      const n = i + 1;
+      const correct = q.options.filter((o) => o.correct).length;
+      if (!q.text) return `Вопрос ${n}: напиши текст вопроса.`;
+      if (q.type === "single") {
+        if (q.options.length < 2) return `Вопрос ${n}: нужно минимум два варианта.`;
+        if (correct !== 1) return `Вопрос ${n}: отметь ровно один правильный вариант.`;
+      }
+      if (q.type === "multiple") {
+        if (q.options.length < 2) return `Вопрос ${n}: нужно минимум два варианта.`;
+        if (!correct) return `Вопрос ${n}: отметь хотя бы один правильный вариант.`;
+      }
+      if (q.type === "text" && !correct) {
+        return `Вопрос ${n}: добавь допустимый ответ и отметь его галочкой.`;
+      }
+    }
+    return null;
+  }
+
+  $("saveBtn").onclick = async () => {
+    const rawTime = parseInt($("tTime").value, 10);
+    const timeLimit = Number.isFinite(rawTime) && rawTime > 0 ? Math.min(rawTime, 1440) : null;
+    const now = Date.now();
+    const testId = draft.id || doc(collection(db, "tests")).id;
+
+    const test = {
+      ownerUid: currentUser.uid,
+      title: $("tTitle").value.trim().slice(0, 200),
+      description: $("tDesc").value.trim().slice(0, 2000),
+      timeLimit,
+      shuffle: $("tShuffle").checked,
+      questions: draft.questions.map((q) => ({
+        id: q.id,
+        type: q.type,
+        text: q.text.trim(),
+        points: Math.max(1, parseInt(q.points, 10) || 1),
+        options: q.options
+          .map((o) => ({ id: o.id, text: o.text.trim(), correct: !!o.correct }))
+          .filter((o) => o.text),
+      })),
+      createdAt: draft.createdAt || now,
+      updatedAt: now,
+    };
+
+    const err = validateTest(test);
+    if (err) return showEditorError(err);
+
+    $("saveBtn").disabled = true;
+    $("saveBtn").textContent = "Сохранение...";
+    try {
+      const pub = {
+        ownerUid: currentUser.uid,
+        title: test.title,
+        description: test.description,
+        timeLimit: test.timeLimit,
+        shuffle: test.shuffle,
+        questions: publicTest({ id: testId, ...test }).questions,
+        updatedAt: now,
+      };
+      const batch = writeBatch(db);
+      batch.set(doc(db, "tests", testId), test);
+      batch.set(doc(db, "publicTests", testId), pub);
+      await batch.commit();
+
+      const fullTest = { id: testId, ...test };
+      const i = tests.findIndex((t) => t.id === testId);
+      if (i === -1) tests.unshift(fullTest);
+      else tests[i] = fullTest;
+
+      openDetail(testId);
+    } catch (e) {
+      showEditorError(`Не удалось сохранить тест: ${e.message}`);
+    } finally {
+      $("saveBtn").disabled = false;
+      $("saveBtn").textContent = "Сохранить тест";
+    }
+  };
+
+  function openDetail(id) {
+    const t = tests.find((x) => x.id === id);
+    if (!t) return renderList();
+    currentId = id;
+    currentResults = [];
+
+    const base = location.href.split("#")[0];
+    $("detailTitle").textContent = t.title;
+    $("shareLink").value = `${base}#t=${encodeURIComponent(id)}`;
+    $("linkCopyMsg").textContent = "";
+    $("resMsg").textContent = "Подключение к результатам...";
+    $("resTable").innerHTML = "";
+    showSection("detailSec");
+
+    stopResultsListener();
+    resultsUnsub = onSnapshot(
+      collection(db, "tests", id, "results"),
+      (snap) => {
+        currentResults = snap.docs.map((d) => ({ _docId: d.id, ...d.data() }));
+        $("resMsg").textContent = `Всего ответов: ${currentResults.length}`;
+        renderResults(t);
+      },
+      (err) => {
+        $("resMsg").textContent = `Ошибка чтения результатов: ${err.message}`;
+      }
+    );
+  }
+
+  $("copyLink").onclick = async () => {
+    const ok = await copyText($("shareLink").value);
+    $("linkCopyMsg").textContent = ok
+      ? "Ссылка скопирована."
+      : "Не получилось скопировать. Выдели ссылку вручную.";
+  };
+
+  function currentTest() {
+    return tests.find((x) => x.id === currentId);
+  }
+
+  function sortedResults(t) {
+    return currentResults
+      .map((r) => ({ r, g: gradeAttempt(t, r) }))
+      .sort((a, b) => a.r.cls.localeCompare(b.r.cls, "ru") || a.r.name.localeCompare(b.r.name, "ru"));
+  }
+
+  function wrongNumbers(g) {
+    const wrong = g.details.map((d, i) => (d.ok ? null : i + 1)).filter(Boolean);
+    return wrong.length ? wrong.map((n) => `№${n}`).join(", ") : "нет";
+  }
+
+  function renderResults(t) {
+    const rows = sortedResults(t);
+    $("resTable").innerHTML = rows.length
+      ? `<tr><th>Ученик</th><th>Класс</th><th>Баллы</th><th>%</th><th>Оценка</th><th>Ошибки</th><th>Отправлено</th></tr>` +
+        rows.map(({ r, g }) => `
+          <tr>
+            <td>${escapeHtml(r.name)}${r.timedOut ? ' <span class="muted">(время вышло)</span>' : ""}</td>
+            <td>${escapeHtml(r.cls)}</td>
+            <td>${g.score} / ${g.max}</td>
+            <td>${g.percent}</td>
+            <td><strong>${g.grade}</strong></td>
+            <td>${wrongNumbers(g)}</td>
+            <td>${formatDate(r.finishedAt)}</td>
+          </tr>`).join("")
+      : `<tr><td class="muted">Результатов пока нет.</td></tr>`;
+  }
+
+  $("clearResults").onclick = async () => {
+    const t = currentTest();
+    if (!t || !currentResults.length) return;
+    if (!confirm("Удалить все результаты этого теста?")) return;
+    $("clearResults").disabled = true;
+    try {
+      for (let i = 0; i < currentResults.length; i += 400) {
+        const batch = writeBatch(db);
+        currentResults.slice(i, i + 400).forEach((r) => {
+          batch.delete(doc(db, "tests", t.id, "results", r._docId));
+        });
+        await batch.commit();
+      }
+      $("resMsg").textContent = "Результаты очищены.";
+    } catch (err) {
+      $("resMsg").textContent = `Ошибка очистки: ${err.message}`;
+    } finally {
+      $("clearResults").disabled = false;
+    }
+  };
+
+  $("exportCsv").onclick = () => {
+    const t = currentTest();
+    if (!t) return;
+    const header = ["Ученик", "Класс", "Баллы", "Максимум", "Процент", "Оценка", "Отправлено", "Время вышло"];
+    const rows = sortedResults(t).map(({ r, g }) => [
+      r.name, r.cls, g.score, g.max, g.percent, g.grade, formatDate(r.finishedAt), r.timedOut ? "да" : "нет",
+    ]);
+    const csv = [header, ...rows]
+      .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";"))
+      .join("\r\n");
+    downloadFile(`results_${t.title.replace(/[^\wа-яА-ЯёЁ]+/g, "_")}.csv`,
+      "\uFEFF" + csv, "text/csv;charset=utf-8");
+  };
+
+  return { enter, stopResultsListener };
+})();
+
+// ===== Прохождение теста учеником =====
+const Student = (function () {
+  let test = null;
+  let order = null;
+  let attempt = null;
+  let timerId = null;
+  let deadline = null;
+  let submitted = false;
+
+  function stopTimer() {
+    clearInterval(timerId);
+    timerId = null;
+  }
+
+  function show(id) {
+    ["enter", "intro", "test", "done"].forEach((s) => { $(s).hidden = s !== id; });
+  }
+
+  function setError(el, msg) {
+    el.textContent = msg;
+    el.hidden = !msg;
+  }
+
+  async function loadFromHash() {
+    stopTimer();
+    const m = location.hash.match(/^#t=([^&#]+)$/);
+    if (!m) {
+      setError($("linkError"), "");
+      return show("enter");
+    }
+
+    if (!isConfigured) {
+      setError($("linkError"), "Firebase ещё не настроен в этом файле.");
+      return show("enter");
+    }
+
+    const testId = decodeURIComponent(m[1]).trim();
+    if (!testId) {
+      setError($("linkError"), "Некорректная ссылка на тест.");
+      return show("enter");
+    }
+
+    setError($("linkError"), "");
+    $("introTitle").textContent = "Загрузка теста...";
+    $("introDesc").textContent = "";
+    $("introMeta").textContent = "";
+    show("intro");
+    $("startBtn").disabled = true;
+
+    try {
+      const snap = await getDoc(doc(db, "publicTests", testId));
+      if (!snap.exists()) {
+        setError($("linkError"), "Тест не найден или был удалён учителем.");
+        return show("enter");
+      }
+      const t = { id: snap.id, ...snap.data() };
+      if (!Array.isArray(t.questions) || !t.questions.length) {
+        throw new Error("Тест пустой");
+      }
+      test = t;
+      const points = t.questions.reduce((s, q) => s + q.points, 0);
+      $("introTitle").textContent = t.title;
+      $("introDesc").textContent = t.description || "";
+      $("introMeta").textContent = `Вопросов: ${t.questions.length} · Баллов: ${points}` +
+        (t.timeLimit ? ` · Время: ${t.timeLimit} мин` : "");
+      setError($("introError"), "");
+      $("startBtn").disabled = false;
+      show("intro");
+    } catch (err) {
+      setError($("linkError"), `Не удалось загрузить тест: ${err.message}`);
+      show("enter");
+    }
+  }
+
+  $("openBtn").onclick = () => {
+    const raw = $("linkInput").value.trim();
+    if (!raw) return setError($("linkError"), "Вставь ссылку или ID теста.");
+    const i = raw.indexOf("#t=");
+    const nextHash = i !== -1 ? raw.slice(i) : `#t=${encodeURIComponent(raw)}`;
+    if (location.hash === nextHash) loadFromHash();
+    else location.hash = nextHash;
+  };
+
+  function renderQuestions() {
+    $("sQuestions").innerHTML = order.questions.map((q, i) => {
+      let inputs;
+      if (q.type === "text") {
+        inputs = `<input type="text" name="${q.id}" maxlength="500" autocomplete="off" placeholder="Твой ответ">`;
+      } else {
+        const kind = q.type === "single" ? "radio" : "checkbox";
+        inputs = q.options.map((o) => `
+          <label class="opt">
+            <input type="${kind}" name="${q.id}" value="${o.id}"> ${escapeHtml(o.text)}
+          </label>`).join("");
+      }
+      return `
+        <div class="card">
+          <p><strong>${i + 1}. ${escapeHtml(q.text)}</strong>
+            <span class="muted">(${q.points} б.)</span></p>
+          ${inputs}
+        </div>`;
+    }).join("");
+  }
+
+  function collectAnswers() {
+    const answers = {};
+    order.questions.forEach((q) => {
+      if (q.type === "text") {
+        const el = document.querySelector(`#sQuestions input[name="${q.id}"]`);
+        answers[q.id] = { text: el ? el.value.trim().slice(0, 500) : "" };
+      } else {
+        const checked = [...document.querySelectorAll(`#sQuestions input[name="${q.id}"]:checked`)].map((i) => i.value);
+        answers[q.id] = { selected: checked };
+      }
+    });
+    return answers;
+  }
+
+  function isEmpty(a) {
+    return a.text !== undefined ? !a.text : !(a.selected && a.selected.length);
+  }
+
+  function startTimer(minutes) {
+    stopTimer();
+    if (!minutes) {
+      $("timer").textContent = "Без ограничения по времени";
+      return;
+    }
+    deadline = Date.now() + minutes * 60000;
+    tick();
+    timerId = setInterval(tick, 1000);
+  }
+
+  function tick() {
+    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    const m = Math.floor(left / 60);
+    const s = String(left % 60).padStart(2, "0");
+    $("timer").textContent = `Осталось: ${m}:${s}`;
+    if (left === 0) submit(true);
+  }
+
+  async function submit(timedOut) {
+    if (submitted) return;
+    submitted = true;
+    stopTimer();
+    setError($("submitError"), "");
+    $("submitBtn").disabled = true;
+    $("submitBtn").textContent = "Отправка...";
+
+    const finishedAt = Date.now();
+    const result = {
+      v: 1,
+      testId: test.id,
+      name: attempt.name,
+      cls: attempt.cls,
+      startedAt: attempt.startedAt,
+      finishedAt,
+      timedOut: !!timedOut,
+      answers: collectAnswers(),
+    };
+
+    try {
+      await addDoc(collection(db, "tests", test.id, "results"), result);
+      $("doneMeta").textContent = `${attempt.name} (${attempt.cls}) · ${formatDate(finishedAt)}`;
+      show("done");
+      window.scrollTo(0, 0);
+    } catch (err) {
+      submitted = false;
+      setError($("submitError"), `Не удалось отправить ответы: ${err.message}. Нажми кнопку ещё раз.`);
+    } finally {
+      $("submitBtn").disabled = false;
+      $("submitBtn").textContent = "Отправить ответы";
+    }
+  }
+
+  $("startBtn").onclick = () => {
+    const name = $("sName").value.trim().replace(/\s+/g, " ");
+    const cls = $("sClass").value.trim();
+    if (name.length < 2) return setError($("introError"), "Введи имя и фамилию.");
+    if (!cls) return setError($("introError"), "Укажи класс.");
+    setError($("introError"), "");
+
+    attempt = { name, cls, startedAt: Date.now() };
+    submitted = false;
+    order = test.shuffle
+      ? { questions: shuffle(test.questions).map((q) => ({ ...q, options: shuffle(q.options) })) }
+      : { questions: test.questions };
+
+    setError($("submitError"), "");
+    renderQuestions();
+    show("test");
+    startTimer(test.timeLimit);
+    window.scrollTo(0, 0);
+  };
+
+  $("quizForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const answers = collectAnswers();
+    const skipped = order.questions.filter((q) => isEmpty(answers[q.id])).length;
+    if (skipped && !confirm(`Без ответа вопросов: ${skipped}. Всё равно отправить?`)) return;
+    submit(false);
+  });
+
+  return { loadFromHash, stopTimer };
+})();
+
+// ===== Маршрутизация =====
+function route() {
+  const h = location.hash;
+  if (h === "#teacher") {
+    Student.stopTimer();
+    showView("teacherView", "Кабинет учителя");
+    Teacher.enter();
+  } else if (h === "#student" || h.startsWith("#t=")) {
+    Teacher.stopResultsListener();
+    showView("studentView", "Тест");
+    Student.loadFromHash();
+  } else {
+    Student.stopTimer();
+    Teacher.stopResultsListener();
+    showView("homeView", "Тесты");
+  }
+}
+
+if (auth) {
+  onAuthStateChanged(auth, (user) => {
+    currentUser = user;
+    authReady = true;
+    if (location.hash === "#teacher") {
+      Teacher.enter();
+    }
+  });
+} else {
+  authReady = true;
+}
+
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

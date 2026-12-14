@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: school-quiz
+    runtime: static
+    staticPublishPath: public
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

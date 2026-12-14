@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тест</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a href="index.html">📝 Тесты</a>
+</header>
+<main>
+  <section id="enter" class="card" hidden>
+    <h2 style="margin-top:0">Открыть тест</h2>
+    <p class="muted">Вставь ссылку, которую дал учитель.</p>
+    <input id="linkInput" type="text" placeholder="Вставь ссылку сюда">
+    <button id="openBtn" class="btn" type="button">Открыть</button>
+    <p id="linkError" class="error" hidden></p>
+  </section>
+
+  <section id="intro" class="card" hidden>
+    <h2 id="introTitle" style="margin-top:0"></h2>
+    <p id="introDesc" class="muted"></p>
+    <p id="introMeta" class="muted"></p>
+    <label>Имя и фамилия
+      <input id="sName" type="text" maxlength="100" autocomplete="off">
+    </label>
+    <label>Класс
+      <input id="sClass" type="text" maxlength="20" placeholder="например, 7А" autocomplete="off">
+    </label>
+    <button id="startBtn" class="btn" type="button">Начать</button>
+    <p id="introError" class="error" hidden></p>
+  </section>
+
+  <section id="test" hidden>
+    <div class="card sticky"><span id="timer"></span></div>
+    <form id="quizForm">
+      <div id="questions"></div>
+      <button class="btn big" type="submit">Отправить ответы</button>
+    </form>
+  </section>
+
+  <section id="done" class="card" hidden>
+    <h2 style="margin-top:0">Ответы отправлены ✅</h2>
+    <p>Скопируй код ниже и отправь учителю. Учитель проверит работу и увидит результат.</p>
+    <textarea id="resultCode" rows="5" readonly></textarea>
+    <button id="copyBtn" class="btn" type="button">Скопировать код</button>
+    <p id="copyMsg" class="muted"></p>
+  </section>
+</main>
+
+<script src="js/common.js"></script>
+<script src="js/student.js"></script>
+</body>
+</html>

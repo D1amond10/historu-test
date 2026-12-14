@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кабинет учителя</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a href="index.html">📝 Тесты</a>
+  <span class="muted">Кабинет учителя</span>
+</header>
+<main>
+  <section id="listSec" class="card">
+    <div class="row between">
+      <h2 style="margin:0">Мои тесты</h2>
+      <button id="newBtn" class="btn" type="button">+ Новый тест</button>
+    </div>
+    <div id="testList"></div>
+    <p class="hint">Тесты хранятся в браузере этого устройства. Открывай кабинет всегда в одном и том же браузере.</p>
+  </section>
+
+  <section id="editorSec" class="card" hidden>
+    <h2 id="editorTitle">Новый тест</h2>
+    <label>Название
+      <input id="tTitle" type="text" maxlength="200">
+    </label>
+    <label>Описание
+      <textarea id="tDesc" rows="2"></textarea>
+    </label>
+    <div class="row">
+      <label>Время, минут (пусто — без ограничения)
+        <input id="tTime" type="number" min="1">
+      </label>
+      <label class="check">
+        <input id="tShuffle" type="checkbox"> Перемешивать вопросы и варианты
+      </label>
+    </div>
+
+    <h3>Вопросы</h3>
+    <div id="questions"></div>
+    <div class="row">
+      <button id="addQ" class="btn secondary" type="button">+ Вопрос</button>
+    </div>
+    <p id="editorMsg" class="error" hidden></p>
+    <div class="row">
+      <button id="saveBtn" class="btn" type="button">Сохранить тест</button>
+      <button id="cancelBtn" class="btn secondary" type="button">Отмена</button>
+    </div>
+  </section>
+
+  <section id="detailSec" hidden>
+    <div class="card">
+      <div class="row between">
+        <h2 id="detailTitle" style="margin:0"></h2>
+        <button id="backBtn" class="btn secondary small" type="button">← К списку</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Ссылка для учеников</h3>
+      <textarea id="shareLink" rows="3" readonly></textarea>
+      <button id="copyLink" class="btn" type="button">Скопировать ссылку</button>
+      <p class="hint">В ссылке нет правильных ответов. Отправь её ученикам в чате класса.</p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Результаты</h3>
+      <p class="muted">Ученики присылают код результата. Вставь сюда один или несколько кодов, каждый с новой строки.</p>
+      <textarea id="codes" rows="4" placeholder="Вставь коды результатов"></textarea>
+      <div class="row">
+        <button id="addResults" class="btn" type="button">Добавить результаты</button>
+        <button id="exportCsv" class="btn secondary" type="button">Скачать CSV</button>
+        <button id="clearResults" class="btn danger" type="button">Очистить</button>
+      </div>
+      <p id="resMsg" class="muted"></p>
+      <div class="table-wrap"><table id="resTable"></table></div>
+    </div>
+  </section>
+</main>
+
+<script src="js/common.js"></script>
+<script src="js/teacher.js"></script>
+</body>
+</html>

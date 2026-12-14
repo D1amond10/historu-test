@@ -1,0 +1,195 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model
+// ============================================================================
+//
+// Collection: tests/{testId}
+// Description: Private full quiz definitions owned by a teacher (includes answer keys).
+// Fields:
+//   - ownerUid: string (required, immutable, 1..128 chars, must equal request.auth.uid)
+//   - title: string (required, 1..200 chars)
+//   - description: string (required, 0..2000 chars)
+//   - timeLimit: int or null (required, if int: 1..1440 minutes)
+//   - shuffle: bool (required)
+//   - questions: list (required, 1..200 items)
+//   - createdAt: int or float (required, immutable, > 0)
+//   - updatedAt: int or float (required, > 0)
+//
+// Subcollection: tests/{testId}/results/{resultId}
+// Description: Student attempt submissions (write-once by students, readable/deletable by test owner).
+// Fields:
+//   - v: int (required, must equal 1)
+//   - testId: string (required, must equal parent {testId})
+//   - name: string (required, 2..100 chars)
+//   - cls: string (required, 1..20 chars)
+//   - startedAt: int or float (required, > 0)
+//   - finishedAt: int or float (required, > 0)
+//   - timedOut: bool (required)
+//   - answers: map (required, size <= 200)
+//
+// Collection: publicTests/{testId}
+// Description: Sanitized public quiz definitions without answer keys (fetchable by direct link only).
+// Fields:
+//   - ownerUid: string (required, immutable, 1..128 chars, must equal request.auth.uid)
+//   - title: string (required, 1..200 chars)
+//   - description: string (required, 0..2000 chars)
+//   - timeLimit: int or null (required, if int: 1..1440 minutes)
+//   - shuffle: bool (required)
+//   - questions: list (required, 1..200 items)
+//   - updatedAt: int or float (required, > 0)
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function hasExactFields(data, fields) {
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isPositiveNumber(val) {
+      return (val is int || val is float) && val > 0;
+    }
+
+    function isValidTimeLimit(val) {
+      return val == null || (val is int && val > 0 && val <= 1440);
+    }
+
+    function isParentTestOwner(testId) {
+      return isAuthenticated() &&
+             get(/databases/$(database)/documents/tests/$(testId)).data.ownerUid == request.auth.uid;
+    }
+
+    // ========================================================================
+    // Domain Validators
+    // ========================================================================
+
+    function hasValidBaseTestFields(data) {
+      return isValidString(data.ownerUid, 1, 128) &&
+             isValidString(data.title, 1, 200) &&
+             isValidString(data.description, 0, 2000) &&
+             isValidTimeLimit(data.timeLimit) &&
+             data.shuffle is bool &&
+             data.questions is list &&
+             data.questions.size() >= 1 &&
+             data.questions.size() <= 200 &&
+             isPositiveNumber(data.updatedAt);
+    }
+
+    function isValidTest(data) {
+      return hasExactFields(data, [
+               'ownerUid',
+               'title',
+               'description',
+               'timeLimit',
+               'shuffle',
+               'questions',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasValidBaseTestFields(data) &&
+             isPositiveNumber(data.createdAt);
+    }
+
+    function isValidPublicTest(data) {
+      return hasExactFields(data, [
+               'ownerUid',
+               'title',
+               'description',
+               'timeLimit',
+               'shuffle',
+               'questions',
+               'updatedAt'
+             ]) &&
+             hasValidBaseTestFields(data);
+    }
+
+    function isValidResult(data, testId) {
+      return hasExactFields(data, [
+               'v',
+               'testId',
+               'name',
+               'cls',
+               'startedAt',
+               'finishedAt',
+               'timedOut',
+               'answers'
+             ]) &&
+             data.v is int &&
+             data.v == 1 &&
+             data.testId is string &&
+             data.testId == testId &&
+             isValidString(data.name, 2, 100) &&
+             isValidString(data.cls, 1, 20) &&
+             isPositiveNumber(data.startedAt) &&
+             isPositiveNumber(data.finishedAt) &&
+             data.timedOut is bool &&
+             data.answers is map &&
+             data.answers.size() <= 200;
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // Private full tests owned by a teacher
+    match /tests/{testId} {
+      allow get, list, delete: if isOwner(resource.data.ownerUid);
+
+      allow create: if isOwner(request.resource.data.ownerUid) &&
+                       isValidTest(request.resource.data);
+
+      allow update: if isOwner(resource.data.ownerUid) &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       isValidTest(request.resource.data);
+
+      // Student attempt submissions
+      match /results/{resultId} {
+        allow get, list, delete: if isParentTestOwner(testId);
+
+        allow create: if exists(/databases/$(database)/documents/publicTests/$(testId)) &&
+                         isValidResult(request.resource.data, testId);
+
+        allow update: if false;
+      }
+    }
+
+    // Sanitized public tests without answer keys (direct link lookup only)
+    match /publicTests/{testId} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if isOwner(request.resource.data.ownerUid) &&
+                       isValidPublicTest(request.resource.data);
+
+      allow update: if isOwner(resource.data.ownerUid) &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       isValidPublicTest(request.resource.data);
+
+      allow delete: if isOwner(resource.data.ownerUid);
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
