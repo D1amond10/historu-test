@@ -171,6 +171,9 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
       <label>Повторите новый пароль
         <input id="newPass2" type="password" minlength="6" autocomplete="new-password">
       </label>
+      <div class="row">
+        <button id="togglePassVisBtn" class="btn secondary small" type="button">Показать пароли</button>
+      </div>
       <p id="passMsg" class="error" hidden></p>
       <div class="row">
         <button id="savePassBtn" class="btn" type="button">Сохранить пароль</button>
@@ -622,10 +625,21 @@ const Teacher = (function () {
     $("passMsg").hidden = !msg;
   }
 
+  function setPassVisible(visible) {
+    const type = visible ? "text" : "password";
+    ["oldPass", "newPass1", "newPass2"].forEach((id) => { $(id).type = type; });
+    $("togglePassVisBtn").textContent = visible ? "Скрыть пароли" : "Показать пароли";
+  }
+
+  $("togglePassVisBtn").onclick = () => {
+    setPassVisible($("oldPass").type === "password");
+  };
+
   $("changePassOpenBtn").onclick = () => {
     $("oldPass").value = "";
     $("newPass1").value = "";
     $("newPass2").value = "";
+    setPassVisible(false);
     setPassMsg("");
     showSection("passSec");
   };
@@ -653,6 +667,7 @@ const Teacher = (function () {
       $("oldPass").value = "";
       $("newPass1").value = "";
       $("newPass2").value = "";
+      setPassVisible(false);
       setPassMsg("Пароль успешно изменён.", true);
     } catch (err) {
       const code = err && err.code;
