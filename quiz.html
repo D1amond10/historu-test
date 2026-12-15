@@ -252,17 +252,25 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
     </section>
 
     <section id="test" hidden>
-      <div class="card sticky"><span id="timer"></span></div>
+      <div class="card sticky row between">
+        <span id="timer"></span>
+        <span id="qProgress" class="muted"></span>
+      </div>
       <form id="quizForm">
         <div id="sQuestions"></div>
         <p id="submitError" class="error" hidden></p>
-        <button id="submitBtn" class="btn big" type="submit">Отправить ответы</button>
+        <div class="row between">
+          <button id="prevQBtn" class="btn secondary" type="button">← Назад</button>
+          <button id="nextQBtn" class="btn" type="button">Далее →</button>
+          <button id="submitBtn" class="btn ok" type="submit" hidden>Отправить ответы</button>
+        </div>
       </form>
     </section>
 
     <section id="done" class="card" hidden>
       <h2 style="margin-top:0">Ответы отправлены ✅</h2>
       <p class="ok">Работа сохранена! Учитель уже видит твой результат.</p>
+      <div id="doneScore" class="card" style="background:#eff6ff;border:1px solid #bfdbfe;text-align:center;font-size:18px;font-weight:700;margin:12px 0"></div>
       <p class="muted" id="doneMeta"></p>
     </section>
   </main>
@@ -713,6 +721,12 @@ const Teacher = (function () {
         expiresAt: expiresTs,
         createdAt: now,
       });
+      batch.set(doc(db, "answerKeys", id), {
+        ownerUid: currentUser.uid,
+        testId: id,
+        questions: t.questions,
+        updatedAt: now,
+      });
       batch.update(doc(db, "tests", id), {
         activeCode: newCode,
         codeExpiresAt: expiresTs,
@@ -736,6 +750,7 @@ const Teacher = (function () {
 
   async function deleteTestWithResults(id) {
     const t = tests.find((x) => x.id === id);
+    const keySnap = await getDoc(doc(db, "answerKeys", id)).catch(() => null);
     const resSnap = await getDocs(collection(db, "tests", id, "results"));
     const refs = resSnap.docs.map((d) => d.ref);
     for (let i = 0; i < refs.length; i += 400) {
@@ -745,6 +760,7 @@ const Teacher = (function () {
     }
     const batch = writeBatch(db);
     if (t && t.activeCode) batch.delete(doc(db, "accessCodes", t.activeCode));
+    if (keySnap && keySnap.exists()) batch.delete(doc(db, "answerKeys", id));
     batch.delete(doc(db, "tests", id));
     batch.delete(doc(db, "publicTests", id));
     await batch.commit();
@@ -960,9 +976,16 @@ const Teacher = (function () {
         active: keepActive,
         codeExpiresAt,
       };
+      const keyDoc = {
+        ownerUid: currentUser.uid,
+        testId,
+        questions: test.questions,
+        updatedAt: now,
+      };
       const batch = writeBatch(db);
       batch.set(doc(db, "tests", testId), test);
       batch.set(doc(db, "publicTests", testId), pub);
+      batch.set(doc(db, "answerKeys", testId), keyDoc);
       await batch.commit();
 
       const fullTest = { id: testId, ...test };
@@ -1070,14 +1093,13 @@ const Teacher = (function () {
   function renderResults(t) {
     const rows = sortedResults(t);
     $("resTable").innerHTML = rows.length
-      ? `<tr><th>Ученик</th><th>Класс</th><th>Баллы</th><th>%</th><th>Оценка</th><th>Ошибки</th><th>Отправлено</th></tr>` +
+      ? `<tr><th>Ученик</th><th>Класс</th><th>Баллы</th><th>%</th><th>Ошибки</th><th>Отправлено</th></tr>` +
         rows.map(({ r, g }) => `
           <tr>
             <td>${escapeHtml(r.name)}${r.timedOut ? ' <span class="muted">(время вышло)</span>' : ""}</td>
             <td>${escapeHtml(r.cls)}</td>
             <td>${g.score} / ${g.max}</td>
             <td>${g.percent}</td>
-            <td><strong>${g.grade}</strong></td>
             <td>${wrongNumbers(g)}</td>
             <td>${formatDate(r.finishedAt)}</td>
           </tr>`).join("")
@@ -1108,9 +1130,9 @@ const Teacher = (function () {
   $("exportCsv").onclick = () => {
     const t = currentTest();
     if (!t) return;
-    const header = ["Ученик", "Класс", "Баллы", "Максимум", "Процент", "Оценка", "Отправлено", "Время вышло"];
+    const header = ["Ученик", "Класс", "Баллы", "Максимум", "Процент", "Отправлено", "Время вышло"];
     const rows = sortedResults(t).map(({ r, g }) => [
-      r.name, r.cls, g.score, g.max, g.percent, g.grade, formatDate(r.finishedAt), r.timedOut ? "да" : "нет",
+      r.name, r.cls, g.score, g.max, g.percent, formatDate(r.finishedAt), r.timedOut ? "да" : "нет",
     ]);
     const csv = [header, ...rows]
       .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";"))
@@ -1131,6 +1153,8 @@ const Teacher = (function () {
 const Student = (function () {
   let test = null;
   let order = null;
+  let currentIdx = 0;
+  let answersMap = {};
   let attempt = null;
   let timerId = null;
   let deadline = null;
@@ -1215,36 +1239,75 @@ const Student = (function () {
     if (e.key === "Enter") openByCode();
   });
 
-  function renderQuestions() {
-    $("sQuestions").innerHTML = order.questions.map((q, i) => {
-      let inputs;
-      if (q.type === "text") {
-        inputs = `<input type="text" name="${q.id}" maxlength="500" autocomplete="off" placeholder="Твой ответ">`;
-      } else {
-        const kind = q.type === "single" ? "radio" : "checkbox";
-        inputs = q.options.map((o) => `
-          <label class="opt">
-            <input type="${kind}" name="${q.id}" value="${o.id}"> ${escapeHtml(o.text)}
-          </label>`).join("");
-      }
-      return `
-        <div class="card">
-          <p><strong>${i + 1}. ${escapeHtml(q.text)}</strong>
-            <span class="muted">(${q.points} б.)</span></p>
-          ${inputs}
-        </div>`;
-    }).join("");
+  function saveCurrentAnswer() {
+    if (!order || !order.questions[currentIdx]) return;
+    const q = order.questions[currentIdx];
+    if (q.type === "text") {
+      const el = document.querySelector(`#sQuestions input[name="${q.id}"]`);
+      answersMap[q.id] = { text: el ? el.value.trim().slice(0, 500) : "" };
+    } else {
+      const checked = [...document.querySelectorAll(`#sQuestions input[name="${q.id}"]:checked`)].map((i) => i.value);
+      answersMap[q.id] = { selected: checked };
+    }
   }
 
+  function renderCurrentQuestion() {
+    const total = order.questions.length;
+    const q = order.questions[currentIdx];
+    const saved = answersMap[q.id] || {};
+    let inputs;
+
+    if (q.type === "text") {
+      inputs = `<input type="text" name="${q.id}" maxlength="500" autocomplete="off" placeholder="Твой ответ" value="${escapeHtml(saved.text || "")}">`;
+    } else {
+      const kind = q.type === "single" ? "radio" : "checkbox";
+      const selected = saved.selected || [];
+      inputs = q.options.map((o) => `
+        <label class="opt">
+          <input type="${kind}" name="${q.id}" value="${o.id}"${selected.includes(o.id) ? " checked" : ""}> ${escapeHtml(o.text)}
+        </label>`).join("");
+    }
+
+    $("qProgress").textContent = `Вопрос ${currentIdx + 1} из ${total}`;
+    $("sQuestions").innerHTML = `
+      <div class="card">
+        <p><strong>${currentIdx + 1}. ${escapeHtml(q.text)}</strong>
+          <span class="muted">(${q.points} б.)</span></p>
+        ${inputs}
+      </div>`;
+
+    const isFirst = currentIdx === 0;
+    const isLast = currentIdx === total - 1;
+    $("prevQBtn").hidden = isFirst;
+    $("nextQBtn").hidden = isLast;
+    $("submitBtn").hidden = !isLast;
+    window.scrollTo(0, 0);
+  }
+
+  $("prevQBtn").onclick = () => {
+    saveCurrentAnswer();
+    if (currentIdx > 0) {
+      currentIdx--;
+      renderCurrentQuestion();
+    }
+  };
+
+  $("nextQBtn").onclick = () => {
+    saveCurrentAnswer();
+    if (order && currentIdx < order.questions.length - 1) {
+      currentIdx++;
+      renderCurrentQuestion();
+    }
+  };
+
   function collectAnswers() {
+    saveCurrentAnswer();
     const answers = {};
     order.questions.forEach((q) => {
       if (q.type === "text") {
-        const el = document.querySelector(`#sQuestions input[name="${q.id}"]`);
-        answers[q.id] = { text: el ? el.value.trim().slice(0, 500) : "" };
+        answers[q.id] = { text: (answersMap[q.id] && answersMap[q.id].text) || "" };
       } else {
-        const checked = [...document.querySelectorAll(`#sQuestions input[name="${q.id}"]:checked`)].map((i) => i.value);
-        answers[q.id] = { selected: checked };
+        answers[q.id] = { selected: (answersMap[q.id] && answersMap[q.id].selected) || [] };
       }
     });
     return answers;
@@ -1295,6 +1358,17 @@ const Student = (function () {
 
     try {
       await addDoc(collection(db, "tests", test.id, "results"), result);
+      let scoreText = "Ответы сохранены.";
+      try {
+        const keySnap = await getDoc(doc(db, "answerKeys", test.id));
+        if (keySnap.exists()) {
+          const g = gradeAttempt(keySnap.data(), result);
+          scoreText = `Набрано баллов: ${g.score} из ${g.max} (${g.percent}%)`;
+        }
+      } catch {
+        // Fallback if answerKeys is unavailable
+      }
+      $("doneScore").textContent = scoreText;
       $("doneMeta").textContent = `${attempt.name} (${attempt.cls}) · ${formatDate(finishedAt)}`;
       show("done");
       window.scrollTo(0, 0);
@@ -1320,12 +1394,14 @@ const Student = (function () {
 
     attempt = { name, cls, startedAt: Date.now() };
     submitted = false;
+    currentIdx = 0;
+    answersMap = {};
     order = test.shuffle
       ? { questions: shuffle(test.questions).map((q) => ({ ...q, options: shuffle(q.options) })) }
       : { questions: test.questions };
 
     setError($("submitError"), "");
-    renderQuestions();
+    renderCurrentQuestion();
     show("test");
     startTimer(test.timeLimit);
     window.scrollTo(0, 0);
@@ -1333,6 +1409,12 @@ const Student = (function () {
 
   $("quizForm").addEventListener("submit", (e) => {
     e.preventDefault();
+    if (order && currentIdx < order.questions.length - 1) {
+      saveCurrentAnswer();
+      currentIdx++;
+      renderCurrentQuestion();
+      return;
+    }
     const answers = collectAnswers();
     const skipped = order.questions.filter((q) => isEmpty(answers[q.id])).length;
     if (skipped && !confirm(`Без ответа вопросов: ${skipped}. Всё равно отправить?`)) return;

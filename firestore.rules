@@ -43,6 +43,14 @@ rules_version = '2';
 //   - active: bool (required)
 //   - codeExpiresAt: timestamp or null (required)
 //
+// Collection: answerKeys/{testId}
+// Description: Answer keys stored separately from publicTests so students only fetch them after submitting.
+// Fields:
+//   - ownerUid: string (required, immutable, 1..128 chars, must equal request.auth.uid)
+//   - testId: string (required, 1..128 chars, must equal {testId})
+//   - questions: list (required, 1..200 items)
+//   - updatedAt: int or float (required, > 0)
+//
 // Collection: accessCodes/{code}
 // Description: Short-lived teacher-toggled access codes mapping a code to a testId.
 // Fields:
@@ -186,6 +194,22 @@ service cloud.firestore {
              isPositiveNumber(data.createdAt);
     }
 
+    function isValidAnswerKey(data, testId) {
+      return hasExactFields(data, [
+               'ownerUid',
+               'testId',
+               'questions',
+               'updatedAt'
+             ]) &&
+             isValidString(data.ownerUid, 1, 128) &&
+             isValidString(data.testId, 1, 128) &&
+             data.testId == testId &&
+             data.questions is list &&
+             data.questions.size() >= 1 &&
+             data.questions.size() <= 200 &&
+             isPositiveNumber(data.updatedAt);
+    }
+
     // ========================================================================
     // Collection Rules
     // ========================================================================
@@ -243,6 +267,22 @@ service cloud.firestore {
                        request.resource.data.expiresAt > request.time;
 
       allow update: if false;
+
+      allow delete: if isOwner(resource.data.ownerUid);
+    }
+
+    // Answer keys kept separate from publicTests for post-submission client grading on Spark plan
+    match /answerKeys/{testId} {
+      allow get: if isOwner(resource.data.ownerUid) ||
+                    exists(/databases/$(database)/documents/publicTests/$(testId));
+      allow list: if false;
+
+      allow create: if isOwner(request.resource.data.ownerUid) &&
+                       isValidAnswerKey(request.resource.data, testId);
+
+      allow update: if isOwner(resource.data.ownerUid) &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       isValidAnswerKey(request.resource.data, testId);
 
       allow delete: if isOwner(resource.data.ownerUid);
     }
