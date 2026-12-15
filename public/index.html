@@ -127,6 +127,7 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
     <a href="#home">📝 Тесты</a>
     <div class="topbar-right">
       <span class="muted">Кабинет учителя</span>
+      <button id="changePassOpenBtn" class="btn secondary small" type="button" hidden>Сменить пароль</button>
       <button id="logoutBtn" class="btn secondary small" type="button" hidden>Выйти</button>
     </div>
   </header>
@@ -157,6 +158,24 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
       </div>
       <div id="testList"></div>
       <p class="hint">Тесты и результаты сохраняются в облачной базе Firebase и доступны с любого устройства после входа по паролю.</p>
+    </section>
+
+    <section id="passSec" class="card" hidden>
+      <h2 style="margin-top:0">Смена пароля</h2>
+      <label>Старый пароль
+        <input id="oldPass" type="password" autocomplete="current-password">
+      </label>
+      <label>Новый пароль
+        <input id="newPass1" type="password" minlength="6" autocomplete="new-password" placeholder="Минимум 6 символов">
+      </label>
+      <label>Повторите новый пароль
+        <input id="newPass2" type="password" minlength="6" autocomplete="new-password">
+      </label>
+      <p id="passMsg" class="error" hidden></p>
+      <div class="row">
+        <button id="savePassBtn" class="btn" type="button">Сохранить пароль</button>
+        <button id="cancelPassBtn" class="btn secondary" type="button">← К списку</button>
+      </div>
     </section>
 
     <section id="editorSec" class="card" hidden>
@@ -283,6 +302,9 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
   signOut,
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import {
@@ -470,7 +492,7 @@ const Teacher = (function () {
   let resultsUnsub = null;
   let codeTickId = null;
 
-  const SECTIONS = ["authSec", "listSec", "editorSec", "detailSec"];
+  const SECTIONS = ["authSec", "listSec", "editorSec", "detailSec", "passSec"];
   function showSection(id) {
     if (id !== "detailSec") stopResultsListener();
     if (id !== "listSec" && id !== "detailSec") stopCodeTicker();
@@ -594,19 +616,77 @@ const Teacher = (function () {
     if (auth) await signOut(auth);
   };
 
+  function setPassMsg(msg, isOk = false) {
+    $("passMsg").textContent = msg;
+    $("passMsg").className = isOk ? "ok" : "error";
+    $("passMsg").hidden = !msg;
+  }
+
+  $("changePassOpenBtn").onclick = () => {
+    $("oldPass").value = "";
+    $("newPass1").value = "";
+    $("newPass2").value = "";
+    setPassMsg("");
+    showSection("passSec");
+  };
+
+  $("cancelPassBtn").onclick = () => renderList();
+
+  $("savePassBtn").onclick = async () => {
+    if (!currentUser || !currentUser.email) return;
+    const oldPass = $("oldPass").value;
+    const p1 = $("newPass1").value;
+    const p2 = $("newPass2").value;
+
+    if (!oldPass) return setPassMsg("Введи старый пароль.");
+    if (p1.length < 6) return setPassMsg("Новый пароль должен быть не короче 6 символов.");
+    if (p1 !== p2) return setPassMsg("Новые пароли не совпадают.");
+    if (oldPass === p1) return setPassMsg("Новый пароль должен отличаться от старого.");
+
+    setPassMsg("");
+    $("savePassBtn").disabled = true;
+    $("savePassBtn").textContent = "Сохранение...";
+    try {
+      const cred = EmailAuthProvider.credential(currentUser.email, oldPass);
+      await reauthenticateWithCredential(currentUser, cred);
+      await updatePassword(currentUser, p1);
+      $("oldPass").value = "";
+      $("newPass1").value = "";
+      $("newPass2").value = "";
+      setPassMsg("Пароль успешно изменён.", true);
+    } catch (err) {
+      const code = err && err.code;
+      if (code === "auth/invalid-credential" || code === "auth/wrong-password") {
+        setPassMsg("Неверный старый пароль.");
+      } else if (code === "auth/weak-password") {
+        setPassMsg("Новый пароль должен быть не короче 6 символов.");
+      } else if (code === "auth/too-many-requests") {
+        setPassMsg("Слишком много попыток. Подожди немного и попробуй снова.");
+      } else {
+        setPassMsg(`Не удалось изменить пароль: ${err?.message || "ошибка"}`);
+      }
+    } finally {
+      $("savePassBtn").disabled = false;
+      $("savePassBtn").textContent = "Сохранить пароль";
+    }
+  };
+
   async function enter() {
     if (!isConfigured) {
       $("logoutBtn").hidden = true;
+      $("changePassOpenBtn").hidden = true;
       showSection("authSec");
       return;
     }
     if (!authReady) return;
     if (!currentUser) {
       $("logoutBtn").hidden = true;
+      $("changePassOpenBtn").hidden = true;
       showSection("authSec");
       return;
     }
     $("logoutBtn").hidden = false;
+    $("changePassOpenBtn").hidden = false;
     await renderList();
   }
 
