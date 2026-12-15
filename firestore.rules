@@ -26,7 +26,7 @@ rules_version = '2';
 //   - name: string (required, 2..100 chars)
 //   - cls: string (required, 1..20 chars)
 //   - startedAt: int or float (required, > 0)
-//   - finishedAt: int or float (required, > 0)
+//   - finishedAt: int or float (required, > 0, >= startedAt)
 //   - timedOut: bool (required)
 //   - answers: map (required, size <= 200)
 //
@@ -105,6 +105,14 @@ service cloud.firestore {
              get(/databases/$(database)/documents/tests/$(testId)).data.ownerUid == request.auth.uid;
     }
 
+    function isPublicTestAcceptingResults(testId) {
+      let pub = get(/databases/$(database)/documents/publicTests/$(testId)).data;
+      return pub.active == true &&
+             pub.codeExpiresAt is timestamp &&
+             (pub.timeLimit == null ||
+              request.time.toMillis() <= pub.codeExpiresAt.toMillis() + ((pub.timeLimit + 2) * 60000));
+    }
+
     // ========================================================================
     // Domain Validators
     // ========================================================================
@@ -176,6 +184,7 @@ service cloud.firestore {
              isValidString(data.cls, 1, 20) &&
              isPositiveNumber(data.startedAt) &&
              isPositiveNumber(data.finishedAt) &&
+             data.finishedAt >= data.startedAt &&
              data.timedOut is bool &&
              data.answers is map &&
              data.answers.size() <= 200;
@@ -231,6 +240,7 @@ service cloud.firestore {
         allow get, list, delete: if isParentTestOwner(testId);
 
         allow create: if exists(/databases/$(database)/documents/publicTests/$(testId)) &&
+                         isPublicTestAcceptingResults(testId) &&
                          isValidResult(request.resource.data, testId);
 
         allow update: if false;
@@ -262,7 +272,9 @@ service cloud.firestore {
                      resource.data.expiresAt > request.time);
       allow list: if false;
 
-      allow create: if isOwner(request.resource.data.ownerUid) &&
+      allow create: if code.size() >= 4 &&
+                       code.size() <= 16 &&
+                       isOwner(request.resource.data.ownerUid) &&
                        isValidAccessCode(request.resource.data) &&
                        request.resource.data.expiresAt > request.time;
 
@@ -274,7 +286,8 @@ service cloud.firestore {
     // Answer keys kept separate from publicTests for post-submission client grading on Spark plan
     match /answerKeys/{testId} {
       allow get: if isOwner(resource.data.ownerUid) ||
-                    exists(/databases/$(database)/documents/publicTests/$(testId));
+                    (exists(/databases/$(database)/documents/publicTests/$(testId)) &&
+                     isPublicTestAcceptingResults(testId));
       allow list: if false;
 
       allow create: if isOwner(request.resource.data.ownerUid) &&

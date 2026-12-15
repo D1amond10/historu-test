@@ -134,7 +134,7 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
   <main>
     <section id="authSec" class="card" hidden>
       <h2 style="margin-top:0">Вход в кабинет учителя</h2>
-      <p class="muted">При первом входе придумай пароль (от 6 символов) и нажми «Создать пароль». В дальнейшем просто вводи пароль и нажимай «Войти».</p>
+      <p class="muted">Введи пароль учителя для входа в кабинет.</p>
       <label>Пароль учителя
         <input id="authPass" type="password" minlength="6" autocomplete="current-password" placeholder="Минимум 6 символов">
       </label>
@@ -146,7 +146,6 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
       </details>
       <div class="row">
         <button id="loginBtn" class="btn" type="button">Войти</button>
-        <button id="registerBtn" class="btn secondary" type="button">Создать пароль (первый вход)</button>
       </div>
       <p id="authMsg" class="error" hidden></p>
     </section>
@@ -304,7 +303,6 @@ import {
   getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
   EmailAuthProvider,
   reauthenticateWithCredential,
   updatePassword,
@@ -576,7 +574,7 @@ const Teacher = (function () {
     return `Ошибка входа: ${err?.message || "попробуй ещё раз"}`;
   }
 
-  async function handleAuth(isRegister) {
+  async function handleAuth() {
     if (!isConfigured) {
       return setAuthError("Сначала вставь firebaseConfig в код файла.");
     }
@@ -586,27 +584,20 @@ const Teacher = (function () {
     }
     setAuthError("");
     $("loginBtn").disabled = true;
-    $("registerBtn").disabled = true;
     try {
       const email = resolveEmail();
-      if (isRegister) {
-        await createUserWithEmailAndPassword(auth, email, pass);
-      } else {
-        await signInWithEmailAndPassword(auth, email, pass);
-      }
+      await signInWithEmailAndPassword(auth, email, pass);
       $("authPass").value = "";
     } catch (err) {
       setAuthError(authErrorMessage(err));
     } finally {
       $("loginBtn").disabled = false;
-      $("registerBtn").disabled = false;
     }
   }
 
-  $("loginBtn").onclick = () => handleAuth(false);
-  $("registerBtn").onclick = () => handleAuth(true);
+  $("loginBtn").onclick = () => handleAuth();
   $("authPass").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") handleAuth(false);
+    if (e.key === "Enter") handleAuth();
   });
 
   $("logoutBtn").onclick = async () => {
@@ -1185,19 +1176,44 @@ const Teacher = (function () {
     return wrong.length ? wrong.map((n) => `№${n}`).join(", ") : "нет";
   }
 
+  function resultFlags(t, r, dupCounts) {
+    const flags = [];
+    if (r.timedOut) flags.push("время вышло");
+    if (t.timeLimit && r.finishedAt && r.startedAt && (r.finishedAt - r.startedAt) > (t.timeLimit * 60000 + 30000)) {
+      flags.push("превышено время");
+    }
+    const key = `${norm(r.name)}|${norm(r.cls)}`;
+    if ((dupCounts[key] || 0) > 1) flags.push("повтор");
+    return flags;
+  }
+
+  function countDuplicates() {
+    const counts = {};
+    currentResults.forEach((r) => {
+      const key = `${norm(r.name)}|${norm(r.cls)}`;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return counts;
+  }
+
   function renderResults(t) {
     const rows = sortedResults(t);
+    const dupCounts = countDuplicates();
     $("resTable").innerHTML = rows.length
       ? `<tr><th>Ученик</th><th>Класс</th><th>Баллы</th><th>%</th><th>Ошибки</th><th>Отправлено</th></tr>` +
-        rows.map(({ r, g }) => `
-          <tr>
-            <td>${escapeHtml(r.name)}${r.timedOut ? ' <span class="muted">(время вышло)</span>' : ""}</td>
-            <td>${escapeHtml(r.cls)}</td>
-            <td>${g.score} / ${g.max}</td>
-            <td>${g.percent}</td>
-            <td>${wrongNumbers(g)}</td>
-            <td>${formatDate(r.finishedAt)}</td>
-          </tr>`).join("")
+        rows.map(({ r, g }) => {
+          const flags = resultFlags(t, r, dupCounts);
+          const badge = flags.length ? ` <span class="muted">(${escapeHtml(flags.join(", "))})</span>` : "";
+          return `
+            <tr>
+              <td>${escapeHtml(r.name)}${badge}</td>
+              <td>${escapeHtml(r.cls)}</td>
+              <td>${g.score} / ${g.max}</td>
+              <td>${g.percent}</td>
+              <td>${wrongNumbers(g)}</td>
+              <td>${formatDate(r.finishedAt)}</td>
+            </tr>`;
+        }).join("")
       : `<tr><td class="muted">Результатов пока нет.</td></tr>`;
   }
 
@@ -1225,9 +1241,10 @@ const Teacher = (function () {
   $("exportCsv").onclick = () => {
     const t = currentTest();
     if (!t) return;
-    const header = ["Ученик", "Класс", "Баллы", "Максимум", "Процент", "Отправлено", "Время вышло"];
+    const dupCounts = countDuplicates();
+    const header = ["Ученик", "Класс", "Баллы", "Максимум", "Процент", "Отправлено", "Примечание"];
     const rows = sortedResults(t).map(({ r, g }) => [
-      r.name, r.cls, g.score, g.max, g.percent, formatDate(r.finishedAt), r.timedOut ? "да" : "нет",
+      r.name, r.cls, g.score, g.max, g.percent, formatDate(r.finishedAt), resultFlags(t, r, dupCounts).join(", "),
     ]);
     const csv = [header, ...rows]
       .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";"))
@@ -1275,9 +1292,34 @@ const Student = (function () {
     show("enter");
   }
 
+  const SUBMITTED_KEY = "quiz_submitted_v1";
+
+  function loadSubmittedMap() {
+    try {
+      return JSON.parse(localStorage.getItem(SUBMITTED_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function hasSubmittedTest(testId) {
+    return Boolean(loadSubmittedMap()[testId]);
+  }
+
+  function markSubmittedTest(testId) {
+    try {
+      const m = loadSubmittedMap();
+      m[testId] = Date.now();
+      localStorage.setItem(SUBMITTED_KEY, JSON.stringify(m));
+    } catch {
+      // Ignore storage errors in private mode
+    }
+  }
+
   async function openByCode() {
-    const code = $("codeInput").value.trim().toUpperCase();
-    if (!code) return setError($("codeError"), "Введи код доступа.");
+    const code = $("codeInput").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    $("codeInput").value = code;
+    if (code.length < 4) return setError($("codeError"), "Введи корректный код доступа (буквы и цифры).");
     if (!isConfigured) {
       return setError($("codeError"), "Firebase ещё не настроен в этом файле.");
     }
@@ -1297,6 +1339,9 @@ const Student = (function () {
         : 0;
       if (expiresMs <= Date.now()) {
         return setError($("codeError"), "Срок действия кода (7 минут) истёк. Попроси учителя включить новый код.");
+      }
+      if (hasSubmittedTest(codeData.testId)) {
+        return setError($("codeError"), "Ты уже отправил ответы на этот тест с этого устройства.");
       }
 
       const testSnap = await getDoc(doc(db, "publicTests", codeData.testId));
@@ -1453,6 +1498,7 @@ const Student = (function () {
 
     try {
       await addDoc(collection(db, "tests", test.id, "results"), result);
+      markSubmittedTest(test.id);
       let scoreText = "Ответы сохранены.";
       try {
         const keySnap = await getDoc(doc(db, "answerKeys", test.id));
@@ -1477,6 +1523,9 @@ const Student = (function () {
   }
 
   $("startBtn").onclick = () => {
+    if (test && hasSubmittedTest(test.id)) {
+      return setError($("introError"), "Ты уже отправил ответы на этот тест с этого устройства.");
+    }
     const firstName = $("sFirstName").value.trim().replace(/\s+/g, " ");
     const lastName = $("sLastName").value.trim().replace(/\s+/g, " ");
     const cls = $("sClass").value.trim();
