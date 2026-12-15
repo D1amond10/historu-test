@@ -15,6 +15,8 @@ rules_version = '2';
 //   - questions: list (required, 1..200 items)
 //   - createdAt: int or float (required, immutable, > 0)
 //   - updatedAt: int or float (required, > 0)
+//   - activeCode: string or null (required, if string: 4..16 chars)
+//   - codeExpiresAt: timestamp or null (required)
 //
 // Subcollection: tests/{testId}/results/{resultId}
 // Description: Student attempt submissions (write-once by students, readable/deletable by test owner).
@@ -29,7 +31,7 @@ rules_version = '2';
 //   - answers: map (required, size <= 200)
 //
 // Collection: publicTests/{testId}
-// Description: Sanitized public quiz definitions without answer keys (fetchable by direct link only).
+// Description: Sanitized public quiz definitions without answer keys (fetchable by direct link while active and unexpired).
 // Fields:
 //   - ownerUid: string (required, immutable, 1..128 chars, must equal request.auth.uid)
 //   - title: string (required, 1..200 chars)
@@ -38,6 +40,16 @@ rules_version = '2';
 //   - shuffle: bool (required)
 //   - questions: list (required, 1..200 items)
 //   - updatedAt: int or float (required, > 0)
+//   - active: bool (required)
+//   - codeExpiresAt: timestamp or null (required)
+//
+// Collection: accessCodes/{code}
+// Description: Short-lived teacher-toggled access codes mapping a code to a testId.
+// Fields:
+//   - ownerUid: string (required, 1..128 chars, must equal request.auth.uid)
+//   - testId: string (required, 1..128 chars)
+//   - expiresAt: timestamp (required, must be > request.time on create)
+//   - createdAt: int or float (required, > 0)
 //
 // ============================================================================
 
@@ -62,6 +74,14 @@ service cloud.firestore {
 
     function isValidString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNullableString(val, minLen, maxLen) {
+      return val == null || isValidString(val, minLen, maxLen);
+    }
+
+    function isNullableTimestamp(val) {
+      return val == null || val is timestamp;
     }
 
     function isPositiveNumber(val) {
@@ -102,10 +122,14 @@ service cloud.firestore {
                'shuffle',
                'questions',
                'createdAt',
-               'updatedAt'
+               'updatedAt',
+               'activeCode',
+               'codeExpiresAt'
              ]) &&
              hasValidBaseTestFields(data) &&
-             isPositiveNumber(data.createdAt);
+             isPositiveNumber(data.createdAt) &&
+             isNullableString(data.activeCode, 4, 16) &&
+             isNullableTimestamp(data.codeExpiresAt);
     }
 
     function isValidPublicTest(data) {
@@ -116,9 +140,13 @@ service cloud.firestore {
                'timeLimit',
                'shuffle',
                'questions',
-               'updatedAt'
+               'updatedAt',
+               'active',
+               'codeExpiresAt'
              ]) &&
-             hasValidBaseTestFields(data);
+             hasValidBaseTestFields(data) &&
+             data.active is bool &&
+             isNullableTimestamp(data.codeExpiresAt);
     }
 
     function isValidResult(data, testId) {
@@ -143,6 +171,19 @@ service cloud.firestore {
              data.timedOut is bool &&
              data.answers is map &&
              data.answers.size() <= 200;
+    }
+
+    function isValidAccessCode(data) {
+      return hasExactFields(data, [
+               'ownerUid',
+               'testId',
+               'expiresAt',
+               'createdAt'
+             ]) &&
+             isValidString(data.ownerUid, 1, 128) &&
+             isValidString(data.testId, 1, 128) &&
+             data.expiresAt is timestamp &&
+             isPositiveNumber(data.createdAt);
     }
 
     // ========================================================================
@@ -172,9 +213,12 @@ service cloud.firestore {
       }
     }
 
-    // Sanitized public tests without answer keys (direct link lookup only)
+    // Sanitized public tests without answer keys (direct link lookup when active & unexpired)
     match /publicTests/{testId} {
-      allow get: if true;
+      allow get: if isOwner(resource.data.ownerUid) ||
+                    (resource.data.active == true &&
+                     resource.data.codeExpiresAt is timestamp &&
+                     resource.data.codeExpiresAt > request.time);
       allow list: if false;
 
       allow create: if isOwner(request.resource.data.ownerUid) &&
@@ -183,6 +227,22 @@ service cloud.firestore {
       allow update: if isOwner(resource.data.ownerUid) &&
                        request.resource.data.ownerUid == resource.data.ownerUid &&
                        isValidPublicTest(request.resource.data);
+
+      allow delete: if isOwner(resource.data.ownerUid);
+    }
+
+    // Short-lived teacher-toggled access codes (direct code lookup only while unexpired)
+    match /accessCodes/{code} {
+      allow get: if isOwner(resource.data.ownerUid) ||
+                    (resource.data.expiresAt is timestamp &&
+                     resource.data.expiresAt > request.time);
+      allow list: if false;
+
+      allow create: if isOwner(request.resource.data.ownerUid) &&
+                       isValidAccessCode(request.resource.data) &&
+                       request.resource.data.expiresAt > request.time;
+
+      allow update: if false;
 
       allow delete: if isOwner(resource.data.ownerUid);
     }

@@ -47,10 +47,23 @@ main { max-width: 860px; margin: 24px auto; padding: 0 16px; }
   padding: 10px 16px; font: inherit; font-size: 15px; cursor: pointer; text-decoration: none;
 }
 .btn.secondary { background: #e5e7eb; color: #111827; }
+.btn.ok { background: var(--ok); color: #fff; }
 .btn.danger { background: var(--bad); }
 .btn.small { padding: 6px 10px; font-size: 14px; }
 .btn.big { width: 100%; padding: 14px; font-size: 17px; margin-top: 8px; }
 .btn:disabled { opacity: .5; cursor: default; }
+
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; vertical-align: middle;
+}
+.badge.on { background: #dcfce7; color: #166534; }
+.badge.off { background: #f3f4f6; color: #4b5563; }
+.code-pill {
+  display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 15px; font-weight: 700; letter-spacing: 2px;
+  background: #eff6ff; color: #1d4ed8; padding: 2px 8px; border-radius: 6px;
+}
 
 label { display: block; margin-bottom: 8px; font-size: 14px; color: #374151; }
 input[type=text], input[type=password], input[type=number], textarea, select {
@@ -93,17 +106,17 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
 <div id="homeView">
   <main class="home">
     <h1>📝 Тесты</h1>
-    <p class="muted">Учитель создаёт тест, ученик проходит его по ссылке, результаты приходят автоматически.</p>
+    <p class="muted">Учитель создаёт тест и включает код доступа на 7 минут, ученик вводит код и проходит тест.</p>
     <div class="cards">
       <a class="big-card" href="#teacher">
         <span>👩‍🏫</span>
         <strong>Я учитель</strong>
-        <small class="muted">Создать тесты, получить ссылку, смотреть результаты</small>
+        <small class="muted">Создать тесты, включать доступ по коду, смотреть результаты</small>
       </a>
       <a class="big-card" href="#student">
         <span>🎒</span>
         <strong>Я ученик</strong>
-        <small class="muted">Открыть тест по ссылке от учителя</small>
+        <small class="muted">Ввести код доступа и пройти тест</small>
       </a>
     </div>
   </main>
@@ -184,11 +197,14 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
       </div>
 
       <div class="card">
-        <h3 style="margin-top:0">Ссылка для учеников</h3>
-        <textarea id="shareLink" rows="2" readonly></textarea>
-        <button id="copyLink" class="btn" type="button">Скопировать ссылку</button>
-        <p id="linkCopyMsg" class="muted"></p>
-        <p class="hint">В ссылке нет правильных ответов. Отправь её ученикам в чате класса.</p>
+        <h3 style="margin-top:0">Доступ для учеников</h3>
+        <div id="detailAccessInfo" class="row"></div>
+        <div class="row">
+          <button id="detailToggleBtn" class="btn" type="button"></button>
+          <button id="copyCodeBtn" class="btn secondary" type="button" hidden>Скопировать код</button>
+        </div>
+        <p id="codeCopyMsg" class="muted"></p>
+        <p class="hint">При включении генерируется одноразовый код на 7 минут. По истечении 7 минут код перестаёт действовать.</p>
       </div>
 
       <div class="card">
@@ -211,19 +227,22 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
   </header>
   <main>
     <section id="enter" class="card" hidden>
-      <h2 style="margin-top:0">Открыть тест</h2>
-      <p class="muted">Вставь ссылку или код теста, который дал учитель.</p>
-      <input id="linkInput" type="text" placeholder="Вставь ссылку сюда">
+      <h2 style="margin-top:0">Вход в тест</h2>
+      <p class="muted">Введи код доступа, который дал учитель (код действует 7 минут).</p>
+      <input id="codeInput" type="text" maxlength="16" placeholder="Например: K7M9P2" autocomplete="off" style="text-transform:uppercase;letter-spacing:2px;font-weight:600">
       <button id="openBtn" class="btn" type="button">Открыть</button>
-      <p id="linkError" class="error" hidden></p>
+      <p id="codeError" class="error" hidden></p>
     </section>
 
     <section id="intro" class="card" hidden>
       <h2 id="introTitle" style="margin-top:0"></h2>
       <p id="introDesc" class="muted"></p>
       <p id="introMeta" class="muted"></p>
-      <label>Имя и фамилия
-        <input id="sName" type="text" maxlength="100" autocomplete="off">
+      <label>Имя
+        <input id="sFirstName" type="text" maxlength="50" autocomplete="off">
+      </label>
+      <label>Фамилия
+        <input id="sLastName" type="text" maxlength="50" autocomplete="off">
       </label>
       <label>Класс
         <input id="sClass" type="text" maxlength="20" placeholder="например, 7А" autocomplete="off">
@@ -269,6 +288,7 @@ import {
   where,
   writeBatch,
   onSnapshot,
+  Timestamp,
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 // ===== НАСТРОЙКА FIREBASE =====
@@ -432,15 +452,20 @@ const Teacher = (function () {
     { v: "text", l: "Короткий ответ" },
   ];
 
+  const CODE_TTL_MS = 7 * 60 * 1000;
+  const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
   let tests = [];
   let draft = null;
   let currentId = null;
   let currentResults = [];
   let resultsUnsub = null;
+  let codeTickId = null;
 
   const SECTIONS = ["authSec", "listSec", "editorSec", "detailSec"];
   function showSection(id) {
     if (id !== "detailSec") stopResultsListener();
+    if (id !== "listSec" && id !== "detailSec") stopCodeTicker();
     SECTIONS.forEach((s) => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
   }
@@ -450,6 +475,41 @@ const Teacher = (function () {
       resultsUnsub();
       resultsUnsub = null;
     }
+  }
+
+  function stopCodeTicker() {
+    clearInterval(codeTickId);
+    codeTickId = null;
+  }
+
+  function toMs(val) {
+    if (!val) return 0;
+    if (typeof val.toMillis === "function") return val.toMillis();
+    if (typeof val === "number") return val;
+    return 0;
+  }
+
+  function isTestActive(t) {
+    return Boolean(t && t.activeCode && toMs(t.codeExpiresAt) > Date.now());
+  }
+
+  function formatCountdown(ms) {
+    const left = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(left / 60);
+    const s = String(left % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function generateCode(len = 6) {
+    const buf = new Uint32Array(len);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(buf);
+    } else {
+      for (let i = 0; i < len; i++) buf[i] = Math.floor(Math.random() * 0xffffffff);
+    }
+    let out = "";
+    for (let i = 0; i < len; i++) out += CODE_CHARS[buf[i] % CODE_CHARS.length];
+    return out;
   }
 
   function resolveEmail() {
@@ -518,6 +578,7 @@ const Teacher = (function () {
 
   $("logoutBtn").onclick = async () => {
     stopResultsListener();
+    stopCodeTicker();
     tests = [];
     draft = null;
     currentId = null;
@@ -541,6 +602,64 @@ const Teacher = (function () {
     await renderList();
   }
 
+  function renderListItems() {
+    $("testList").innerHTML = tests.length
+      ? tests.map((t) => {
+          const active = isTestActive(t);
+          const leftMs = toMs(t.codeExpiresAt) - Date.now();
+          const statusHtml = active
+            ? `<span class="badge on">Вкл</span> Код: <span class="code-pill">${escapeHtml(t.activeCode)}</span> <span class="muted" data-code-timer="${t.id}">(${formatCountdown(leftMs)})</span>`
+            : `<span class="badge off">Выкл</span>`;
+          return `
+            <div class="item">
+              <div>
+                <strong>${escapeHtml(t.title)}</strong>
+                <div class="muted">${t.questions.length} вопр. · ${t.timeLimit ? `таймер: ${t.timeLimit} мин` : "без таймера"}</div>
+                <div style="margin-top:4px">${statusHtml}</div>
+              </div>
+              <div class="row">
+                <button class="btn ${active ? "danger" : "ok"} small" type="button" data-act="toggle" data-id="${t.id}">${active ? "Выкл" : "Вкл"}</button>
+                <button class="btn secondary small" type="button" data-act="open" data-id="${t.id}">Код и результаты</button>
+                <button class="btn secondary small" type="button" data-act="edit" data-id="${t.id}">Изменить</button>
+                <button class="btn danger small" type="button" data-act="del" data-id="${t.id}">Удалить</button>
+              </div>
+            </div>`;
+        }).join("")
+      : `<p class="muted">Тестов пока нет. Нажми «Новый тест».</p>`;
+  }
+
+  function startCodeTicker() {
+    stopCodeTicker();
+    const hasAnyActive = tests.some(isTestActive);
+    if (!hasAnyActive) return;
+
+    codeTickId = setInterval(() => {
+      const now = Date.now();
+      let expiredAny = false;
+      tests.forEach((t) => {
+        if (t.activeCode && toMs(t.codeExpiresAt) <= now) {
+          t.activeCode = null;
+          t.codeExpiresAt = null;
+          expiredAny = true;
+        }
+      });
+
+      if (expiredAny) {
+        if (!$("listSec").hidden) renderListItems();
+        if (!$("detailSec").hidden && currentId) renderDetailAccess(currentTest());
+        if (!tests.some(isTestActive)) stopCodeTicker();
+        return;
+      }
+
+      document.querySelectorAll("[data-code-timer]").forEach((el) => {
+        const t = tests.find((x) => x.id === el.dataset.codeTimer);
+        if (t && isTestActive(t)) {
+          el.textContent = `(${formatCountdown(toMs(t.codeExpiresAt) - now)})`;
+        }
+      });
+    }, 1000);
+  }
+
   async function renderList() {
     showSection("listSec");
     $("testList").innerHTML = `<p class="muted">Загрузка тестов...</p>`;
@@ -551,26 +670,72 @@ const Teacher = (function () {
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
-      $("testList").innerHTML = tests.length
-        ? tests.map((t) => `
-          <div class="item">
-            <div>
-              <strong>${escapeHtml(t.title)}</strong>
-              <div class="muted">${t.questions.length} вопр.${t.timeLimit ? ` · ${t.timeLimit} мин` : ""}</div>
-            </div>
-            <div class="row">
-              <button class="btn secondary small" type="button" data-act="open" data-id="${t.id}">Ссылка и результаты</button>
-              <button class="btn secondary small" type="button" data-act="edit" data-id="${t.id}">Изменить</button>
-              <button class="btn danger small" type="button" data-act="del" data-id="${t.id}">Удалить</button>
-            </div>
-          </div>`).join("")
-        : `<p class="muted">Тестов пока нет. Нажми «Новый тест».</p>`;
+      renderListItems();
+      startCodeTicker();
     } catch (err) {
       $("testList").innerHTML = `<p class="error">Не удалось загрузить тесты: ${escapeHtml(err.message)}</p>`;
     }
   }
 
+  async function toggleTestAccess(id) {
+    const t = tests.find((x) => x.id === id);
+    if (!t) return;
+    const now = Date.now();
+    const active = isTestActive(t);
+    const oldCode = t.activeCode;
+    const batch = writeBatch(db);
+
+    if (oldCode) {
+      batch.delete(doc(db, "accessCodes", oldCode));
+    }
+
+    if (active) {
+      batch.update(doc(db, "tests", id), {
+        activeCode: null,
+        codeExpiresAt: null,
+        updatedAt: now,
+      });
+      batch.update(doc(db, "publicTests", id), {
+        active: false,
+        codeExpiresAt: null,
+        updatedAt: now,
+      });
+      await batch.commit();
+      t.activeCode = null;
+      t.codeExpiresAt = null;
+      t.updatedAt = now;
+    } else {
+      const newCode = generateCode(6);
+      const expiresTs = Timestamp.fromMillis(now + CODE_TTL_MS);
+      batch.set(doc(db, "accessCodes", newCode), {
+        ownerUid: currentUser.uid,
+        testId: id,
+        expiresAt: expiresTs,
+        createdAt: now,
+      });
+      batch.update(doc(db, "tests", id), {
+        activeCode: newCode,
+        codeExpiresAt: expiresTs,
+        updatedAt: now,
+      });
+      batch.update(doc(db, "publicTests", id), {
+        active: true,
+        codeExpiresAt: expiresTs,
+        updatedAt: now,
+      });
+      await batch.commit();
+      t.activeCode = newCode;
+      t.codeExpiresAt = expiresTs;
+      t.updatedAt = now;
+    }
+
+    if (!$("listSec").hidden) renderListItems();
+    if (!$("detailSec").hidden && currentId === id) renderDetailAccess(t);
+    startCodeTicker();
+  }
+
   async function deleteTestWithResults(id) {
+    const t = tests.find((x) => x.id === id);
     const resSnap = await getDocs(collection(db, "tests", id, "results"));
     const refs = resSnap.docs.map((d) => d.ref);
     for (let i = 0; i < refs.length; i += 400) {
@@ -579,6 +744,7 @@ const Teacher = (function () {
       await batch.commit();
     }
     const batch = writeBatch(db);
+    if (t && t.activeCode) batch.delete(doc(db, "accessCodes", t.activeCode));
     batch.delete(doc(db, "tests", id));
     batch.delete(doc(db, "publicTests", id));
     await batch.commit();
@@ -588,6 +754,16 @@ const Teacher = (function () {
     const btn = e.target.closest("button[data-act]");
     if (!btn) return;
     const id = btn.dataset.id;
+    if (btn.dataset.act === "toggle") {
+      btn.disabled = true;
+      try {
+        await toggleTestAccess(id);
+      } catch (err) {
+        alert(`Не удалось переключить доступ: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
     if (btn.dataset.act === "open") openDetail(id);
     if (btn.dataset.act === "edit") openEditor(id);
     if (btn.dataset.act === "del") {
@@ -742,6 +918,10 @@ const Teacher = (function () {
     const now = Date.now();
     const testId = draft.id || doc(collection(db, "tests")).id;
 
+    const keepActive = isTestActive(draft);
+    const activeCode = keepActive ? draft.activeCode : null;
+    const codeExpiresAt = keepActive ? Timestamp.fromMillis(toMs(draft.codeExpiresAt)) : null;
+
     const test = {
       ownerUid: currentUser.uid,
       title: $("tTitle").value.trim().slice(0, 200),
@@ -759,6 +939,8 @@ const Teacher = (function () {
       })),
       createdAt: draft.createdAt || now,
       updatedAt: now,
+      activeCode,
+      codeExpiresAt,
     };
 
     const err = validateTest(test);
@@ -775,6 +957,8 @@ const Teacher = (function () {
         shuffle: test.shuffle,
         questions: publicTest({ id: testId, ...test }).questions,
         updatedAt: now,
+        active: keepActive,
+        codeExpiresAt,
       };
       const batch = writeBatch(db);
       batch.set(doc(db, "tests", testId), test);
@@ -795,19 +979,43 @@ const Teacher = (function () {
     }
   };
 
+  function renderDetailAccess(t) {
+    if (!t) return;
+    const active = isTestActive(t);
+    const leftMs = toMs(t.codeExpiresAt) - Date.now();
+    const timerInfo = t.timeLimit ? `Таймер: ${t.timeLimit} мин` : "Без таймера";
+    if (active) {
+      $("detailAccessInfo").innerHTML = `
+        <span class="badge on">Вкл</span>
+        <span>Код: <span class="code-pill">${escapeHtml(t.activeCode)}</span></span>
+        <span class="muted" data-code-timer="${t.id}">(${formatCountdown(leftMs)})</span>
+        <span class="muted">· ${timerInfo}</span>`;
+      $("detailToggleBtn").textContent = "Выкл";
+      $("detailToggleBtn").className = "btn danger";
+      $("copyCodeBtn").hidden = false;
+    } else {
+      $("detailAccessInfo").innerHTML = `
+        <span class="badge off">Выкл</span>
+        <span class="muted">Доступ закрыт · ${timerInfo}</span>`;
+      $("detailToggleBtn").textContent = "Вкл (код на 7 мин)";
+      $("detailToggleBtn").className = "btn ok";
+      $("copyCodeBtn").hidden = true;
+    }
+  }
+
   function openDetail(id) {
     const t = tests.find((x) => x.id === id);
     if (!t) return renderList();
     currentId = id;
     currentResults = [];
 
-    const base = location.href.split("#")[0];
     $("detailTitle").textContent = t.title;
-    $("shareLink").value = `${base}#t=${encodeURIComponent(id)}`;
-    $("linkCopyMsg").textContent = "";
+    $("codeCopyMsg").textContent = "";
     $("resMsg").textContent = "Подключение к результатам...";
     $("resTable").innerHTML = "";
+    renderDetailAccess(t);
     showSection("detailSec");
+    startCodeTicker();
 
     stopResultsListener();
     resultsUnsub = onSnapshot(
@@ -823,11 +1031,25 @@ const Teacher = (function () {
     );
   }
 
-  $("copyLink").onclick = async () => {
-    const ok = await copyText($("shareLink").value);
-    $("linkCopyMsg").textContent = ok
-      ? "Ссылка скопирована."
-      : "Не получилось скопировать. Выдели ссылку вручную.";
+  $("detailToggleBtn").onclick = async () => {
+    if (!currentId) return;
+    $("detailToggleBtn").disabled = true;
+    try {
+      await toggleTestAccess(currentId);
+    } catch (err) {
+      $("codeCopyMsg").textContent = `Ошибка: ${err.message}`;
+    } finally {
+      $("detailToggleBtn").disabled = false;
+    }
+  };
+
+  $("copyCodeBtn").onclick = async () => {
+    const t = currentTest();
+    if (!t || !isTestActive(t)) return;
+    const ok = await copyText(t.activeCode);
+    $("codeCopyMsg").textContent = ok
+      ? `Код ${t.activeCode} скопирован.`
+      : "Не получилось скопировать. Перепиши код вручную.";
   };
 
   function currentTest() {
@@ -897,7 +1119,12 @@ const Teacher = (function () {
       "\uFEFF" + csv, "text/csv;charset=utf-8");
   };
 
-  return { enter, stopResultsListener };
+  function stopAll() {
+    stopResultsListener();
+    stopCodeTicker();
+  }
+
+  return { enter, stopResultsListener, stopAll };
 })();
 
 // ===== Прохождение теста учеником =====
@@ -923,65 +1150,70 @@ const Student = (function () {
     el.hidden = !msg;
   }
 
-  async function loadFromHash() {
+  function enter() {
     stopTimer();
-    const m = location.hash.match(/^#t=([^&#]+)$/);
-    if (!m) {
-      setError($("linkError"), "");
-      return show("enter");
-    }
+    setError($("codeError"), "");
+    show("enter");
+  }
 
+  async function openByCode() {
+    const code = $("codeInput").value.trim().toUpperCase();
+    if (!code) return setError($("codeError"), "Введи код доступа.");
     if (!isConfigured) {
-      setError($("linkError"), "Firebase ещё не настроен в этом файле.");
-      return show("enter");
+      return setError($("codeError"), "Firebase ещё не настроен в этом файле.");
     }
 
-    const testId = decodeURIComponent(m[1]).trim();
-    if (!testId) {
-      setError($("linkError"), "Некорректная ссылка на тест.");
-      return show("enter");
-    }
-
-    setError($("linkError"), "");
-    $("introTitle").textContent = "Загрузка теста...";
-    $("introDesc").textContent = "";
-    $("introMeta").textContent = "";
-    show("intro");
-    $("startBtn").disabled = true;
+    setError($("codeError"), "");
+    $("openBtn").disabled = true;
+    $("openBtn").textContent = "Проверка...";
 
     try {
-      const snap = await getDoc(doc(db, "publicTests", testId));
-      if (!snap.exists()) {
-        setError($("linkError"), "Тест не найден или был удалён учителем.");
-        return show("enter");
+      const codeSnap = await getDoc(doc(db, "accessCodes", code));
+      if (!codeSnap.exists()) {
+        return setError($("codeError"), "Код неверный или срок его действия (7 минут) истёк.");
       }
-      const t = { id: snap.id, ...snap.data() };
+      const codeData = codeSnap.data();
+      const expiresMs = codeData.expiresAt && typeof codeData.expiresAt.toMillis === "function"
+        ? codeData.expiresAt.toMillis()
+        : 0;
+      if (expiresMs <= Date.now()) {
+        return setError($("codeError"), "Срок действия кода (7 минут) истёк. Попроси учителя включить новый код.");
+      }
+
+      const testSnap = await getDoc(doc(db, "publicTests", codeData.testId));
+      if (!testSnap.exists()) {
+        return setError($("codeError"), "Тест не найден или отключён учителем.");
+      }
+      const t = { id: testSnap.id, ...testSnap.data() };
       if (!Array.isArray(t.questions) || !t.questions.length) {
         throw new Error("Тест пустой");
       }
+
       test = t;
       const points = t.questions.reduce((s, q) => s + q.points, 0);
       $("introTitle").textContent = t.title;
       $("introDesc").textContent = t.description || "";
       $("introMeta").textContent = `Вопросов: ${t.questions.length} · Баллов: ${points}` +
-        (t.timeLimit ? ` · Время: ${t.timeLimit} мин` : "");
+        (t.timeLimit ? ` · Таймер: ${t.timeLimit} мин` : " · Без ограничения по времени");
       setError($("introError"), "");
       $("startBtn").disabled = false;
       show("intro");
     } catch (err) {
-      setError($("linkError"), `Не удалось загрузить тест: ${err.message}`);
-      show("enter");
+      if (err && err.code === "permission-denied") {
+        setError($("codeError"), "Код неверный или срок его действия (7 минут) истёк.");
+      } else {
+        setError($("codeError"), `Не удалось открыть тест: ${err.message}`);
+      }
+    } finally {
+      $("openBtn").disabled = false;
+      $("openBtn").textContent = "Открыть";
     }
   }
 
-  $("openBtn").onclick = () => {
-    const raw = $("linkInput").value.trim();
-    if (!raw) return setError($("linkError"), "Вставь ссылку или ID теста.");
-    const i = raw.indexOf("#t=");
-    const nextHash = i !== -1 ? raw.slice(i) : `#t=${encodeURIComponent(raw)}`;
-    if (location.hash === nextHash) loadFromHash();
-    else location.hash = nextHash;
-  };
+  $("openBtn").onclick = openByCode;
+  $("codeInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") openByCode();
+  });
 
   function renderQuestions() {
     $("sQuestions").innerHTML = order.questions.map((q, i) => {
@@ -1076,8 +1308,12 @@ const Student = (function () {
   }
 
   $("startBtn").onclick = () => {
-    const name = $("sName").value.trim().replace(/\s+/g, " ");
+    const firstName = $("sFirstName").value.trim().replace(/\s+/g, " ");
+    const lastName = $("sLastName").value.trim().replace(/\s+/g, " ");
     const cls = $("sClass").value.trim();
+    if (!firstName) return setError($("introError"), "Введи имя.");
+    if (!lastName) return setError($("introError"), "Введи фамилию.");
+    const name = `${firstName} ${lastName}`.slice(0, 100);
     if (name.length < 2) return setError($("introError"), "Введи имя и фамилию.");
     if (!cls) return setError($("introError"), "Укажи класс.");
     setError($("introError"), "");
@@ -1103,7 +1339,7 @@ const Student = (function () {
     submit(false);
   });
 
-  return { loadFromHash, stopTimer };
+  return { enter, stopTimer };
 })();
 
 // ===== Маршрутизация =====
@@ -1113,13 +1349,13 @@ function route() {
     Student.stopTimer();
     showView("teacherView", "Кабинет учителя");
     Teacher.enter();
-  } else if (h === "#student" || h.startsWith("#t=")) {
-    Teacher.stopResultsListener();
+  } else if (h === "#student") {
+    Teacher.stopAll();
     showView("studentView", "Тест");
-    Student.loadFromHash();
+    Student.enter();
   } else {
     Student.stopTimer();
-    Teacher.stopResultsListener();
+    Teacher.stopAll();
     showView("homeView", "Тесты");
   }
 }
