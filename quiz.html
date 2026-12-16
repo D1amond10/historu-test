@@ -84,8 +84,7 @@ input[type=text], input[type=password], input[type=number], textarea, select {
 .opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin: 6px 0; cursor: pointer; }
 .opt input { margin: 3px 0 0; flex-shrink: 0; }
 .q-canvas, .opt-canvas { display: block; width: 100%; pointer-events: none; }
-#test, #test * { user-select: none; -webkit-user-select: none; -moz-user-select: none; -webkit-touch-callout: none; }
-#test input[type=text] { user-select: text; -webkit-user-select: text; -moz-user-select: text; }
+#sQuestions, #sQuestions * { user-select: text; -webkit-user-select: text; -moz-user-select: text; }
 
 .item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 0;
         border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -1614,10 +1613,10 @@ const Student = (function () {
     } else {
       const kind = q.type === "single" ? "radio" : "checkbox";
       const selected = saved.selected || [];
-      inputs = q.options.map((o, oi) => `
+      inputs = q.options.map((o) => `
         <label class="opt">
           <input type="${kind}" name="${q.id}" value="${o.id}"${selected.includes(o.id) ? " checked" : ""}>
-          <canvas id="optCanvas_${oi}" class="opt-canvas"></canvas>
+          <span>${escapeHtml(o.text)}</span>
         </label>`).join("");
     }
 
@@ -1625,7 +1624,8 @@ const Student = (function () {
     $("qProgress").textContent = `Вопрос ${currentIdx + 1} из ${total}`;
     $("sQuestions").innerHTML = `
       <div class="card">
-        <div style="margin-bottom:10px"><canvas id="qCanvas" class="q-canvas"></canvas></div>
+        <p style="margin-top:0"><strong>${currentIdx + 1}. ${escapeHtml(q.text)}</strong>
+          <span class="muted">(${q.points} б.)</span></p>
         ${inputs}
       </div>`;
 
@@ -1634,7 +1634,6 @@ const Student = (function () {
     $("prevQBtn").hidden = isFirst;
     $("nextQBtn").hidden = isLast;
     $("submitBtn").hidden = !isLast;
-    paintQuestionCanvases();
     window.scrollTo(0, 0);
   }
 
