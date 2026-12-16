@@ -1869,7 +1869,7 @@ const Student = (function () {
     resizeTimer = setTimeout(() => paintQuestionCanvases(), 120);
   });
 
-  ["copy", "cut", "contextmenu", "dragstart"].forEach((evt) => {
+  ["copy", "cut", "contextmenu"].forEach((evt) => {
     $("test").addEventListener(evt, (e) => { e.preventDefault(); });
   });
 
