@@ -81,8 +81,11 @@ input[type=text], input[type=password], input[type=number], textarea, select {
 .opt-row { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
 .opt-row input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; }
 .opt-row input[type=text] { margin: 2px 0; }
-.opt { display: block; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin: 6px 0; cursor: pointer; }
-.opt input { margin-right: 8px; }
+.opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin: 6px 0; cursor: pointer; }
+.opt input { margin: 3px 0 0; flex-shrink: 0; }
+.q-canvas, .opt-canvas { display: block; width: 100%; pointer-events: none; }
+#test, #test * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#test input[type=text] { user-select: text; -webkit-user-select: text; }
 
 .item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 0;
         border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -268,6 +271,9 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
       <label>Класс
         <input id="sClass" type="text" maxlength="20" placeholder="например, 7А" autocomplete="off">
       </label>
+      <div class="banner" style="margin:10px 0">
+        <strong>Важно:</strong> во время теста нельзя сворачивать браузер, переключать вкладки или открывать приложения и помощников поверх экрана (в т.ч. Gemini). При выходе тест <strong>автоматически завершится и отправится</strong>.
+      </div>
       <button id="startBtn" class="btn" type="button">Начать</button>
       <p id="introError" class="error" hidden></p>
     </section>
@@ -280,6 +286,13 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
       <form id="quizForm">
         <div id="sQuestions"></div>
         <p id="submitError" class="error" hidden></p>
+        <div id="confirmBox" class="banner" hidden>
+          <span id="confirmText"></span>
+          <div class="row" style="margin-bottom:0">
+            <button id="confirmYesBtn" class="btn ok small" type="button">Да, отправить</button>
+            <button id="confirmNoBtn" class="btn secondary small" type="button">Вернуться</button>
+          </div>
+        </div>
         <div class="row between">
           <button id="prevQBtn" class="btn secondary" type="button">← Назад</button>
           <button id="nextQBtn" class="btn" type="button">Далее →</button>
@@ -289,8 +302,8 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
     </section>
 
     <section id="done" class="card" hidden>
-      <h2 style="margin-top:0">Ответы отправлены ✅</h2>
-      <p class="ok">Работа сохранена! Учитель уже видит твой результат.</p>
+      <h2 id="doneTitle" style="margin-top:0">Ответы отправлены ✅</h2>
+      <p id="doneNote" class="ok">Работа сохранена! Учитель уже видит твой результат.</p>
       <div id="doneScore" class="card" style="background:#eff6ff;border:1px solid #bfdbfe;text-align:center;font-size:18px;font-weight:700;margin:12px 0"></div>
       <p class="muted" id="doneMeta"></p>
     </section>
@@ -1178,6 +1191,7 @@ const Teacher = (function () {
 
   function resultFlags(t, r, dupCounts) {
     const flags = [];
+    if (r.leftScreen) flags.push("вышел со страницы");
     if (r.timedOut) flags.push("время вышло");
     if (t.timeLimit && r.finishedAt && r.startedAt && (r.finishedAt - r.startedAt) > (t.timeLimit * 60000 + 30000)) {
       flags.push("превышено время");
@@ -1271,10 +1285,24 @@ const Student = (function () {
   let timerId = null;
   let deadline = null;
   let submitted = false;
+  let examActive = false;
+  let blurTimer = null;
+  let resizeTimer = null;
 
   function stopTimer() {
     clearInterval(timerId);
     timerId = null;
+  }
+
+  function stopExamGuards() {
+    examActive = false;
+    clearTimeout(blurTimer);
+    blurTimer = null;
+    clearTimeout(resizeTimer);
+    resizeTimer = null;
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
   }
 
   function show(id) {
@@ -1288,6 +1316,7 @@ const Student = (function () {
 
   function enter() {
     stopTimer();
+    stopExamGuards();
     setError($("codeError"), "");
     show("enter");
   }
@@ -1391,6 +1420,91 @@ const Student = (function () {
     }
   }
 
+  function drawProtectedText(canvas, text, { fontSize = 16, bold = false, color = "#111827", width = 300 } = {}) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.max(window.devicePixelRatio || 1, 2);
+    const font = `${bold ? "600 " : ""}${fontSize}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    const lineHeight = Math.round(fontSize * 1.45);
+    const maxW = Math.max(160, width);
+
+    ctx.font = font;
+    const lines = [];
+    String(text || "").split(/\r?\n/).forEach((para) => {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (!words.length) {
+        lines.push("");
+        return;
+      }
+      let line = "";
+      words.forEach((word) => {
+        const testLine = line ? `${line} ${word}` : word;
+        if (ctx.measureText(testLine).width <= maxW) {
+          line = testLine;
+        } else {
+          if (line) lines.push(line);
+          if (ctx.measureText(word).width <= maxW) {
+            line = word;
+          } else {
+            let chunk = "";
+            for (const ch of word) {
+              if (ctx.measureText(chunk + ch).width > maxW && chunk) {
+                lines.push(chunk);
+                chunk = ch;
+              } else {
+                chunk += ch;
+              }
+            }
+            line = chunk;
+          }
+        }
+      });
+      if (line) lines.push(line);
+    });
+    if (!lines.length) lines.push("");
+
+    const cssHeight = Math.max(lineHeight, lines.length * lineHeight);
+    canvas.width = Math.ceil(maxW * dpr);
+    canvas.height = Math.ceil(cssHeight * dpr);
+    canvas.style.width = `${maxW}px`;
+    canvas.style.height = `${cssHeight}px`;
+
+    ctx.scale(dpr, dpr);
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.textBaseline = "top";
+    lines.forEach((l, i) => {
+      ctx.fillText(l, 0, i * lineHeight + Math.round((lineHeight - fontSize) / 2));
+    });
+  }
+
+  function paintQuestionCanvases() {
+    if (!order || !order.questions[currentIdx]) return;
+    const q = order.questions[currentIdx];
+    const qCanvas = document.getElementById("qCanvas");
+    if (qCanvas) {
+      const w = Math.max(180, (qCanvas.parentElement?.clientWidth || 320));
+      drawProtectedText(qCanvas, `${currentIdx + 1}. ${q.text} (${q.points} б.)`, {
+        fontSize: 16,
+        bold: true,
+        width: w,
+      });
+    }
+    if (q.type !== "text") {
+      q.options.forEach((o, oi) => {
+        const c = document.getElementById(`optCanvas_${oi}`);
+        if (c) {
+          const parentW = c.parentElement?.clientWidth || 300;
+          drawProtectedText(c, o.text, {
+            fontSize: 15,
+            bold: false,
+            width: Math.max(160, parentW - 48),
+          });
+        }
+      });
+    }
+  }
+
   function renderCurrentQuestion() {
     const total = order.questions.length;
     const q = order.questions[currentIdx];
@@ -1402,17 +1516,18 @@ const Student = (function () {
     } else {
       const kind = q.type === "single" ? "radio" : "checkbox";
       const selected = saved.selected || [];
-      inputs = q.options.map((o) => `
+      inputs = q.options.map((o, oi) => `
         <label class="opt">
-          <input type="${kind}" name="${q.id}" value="${o.id}"${selected.includes(o.id) ? " checked" : ""}> ${escapeHtml(o.text)}
+          <input type="${kind}" name="${q.id}" value="${o.id}"${selected.includes(o.id) ? " checked" : ""}>
+          <canvas id="optCanvas_${oi}" class="opt-canvas"></canvas>
         </label>`).join("");
     }
 
+    $("confirmBox").hidden = true;
     $("qProgress").textContent = `Вопрос ${currentIdx + 1} из ${total}`;
     $("sQuestions").innerHTML = `
       <div class="card">
-        <p><strong>${currentIdx + 1}. ${escapeHtml(q.text)}</strong>
-          <span class="muted">(${q.points} б.)</span></p>
+        <div style="margin-bottom:10px"><canvas id="qCanvas" class="q-canvas"></canvas></div>
         ${inputs}
       </div>`;
 
@@ -1421,6 +1536,7 @@ const Student = (function () {
     $("prevQBtn").hidden = isFirst;
     $("nextQBtn").hidden = isLast;
     $("submitBtn").hidden = !isLast;
+    paintQuestionCanvases();
     window.scrollTo(0, 0);
   }
 
@@ -1473,13 +1589,15 @@ const Student = (function () {
     const m = Math.floor(left / 60);
     const s = String(left % 60).padStart(2, "0");
     $("timer").textContent = `Осталось: ${m}:${s}`;
-    if (left === 0) submit(true);
+    if (left === 0) submit({ timedOut: true, leftScreen: false });
   }
 
-  async function submit(timedOut) {
+  async function submit({ timedOut = false, leftScreen = false } = {}) {
     if (submitted) return;
     submitted = true;
     stopTimer();
+    stopExamGuards();
+    $("confirmBox").hidden = true;
     setError($("submitError"), "");
     $("submitBtn").disabled = true;
     $("submitBtn").textContent = "Отправка...";
@@ -1493,6 +1611,7 @@ const Student = (function () {
       startedAt: attempt.startedAt,
       finishedAt,
       timedOut: !!timedOut,
+      leftScreen: !!leftScreen,
       answers: collectAnswers(),
     };
 
@@ -1508,6 +1627,15 @@ const Student = (function () {
         }
       } catch {
         // Fallback if answerKeys is unavailable
+      }
+      if (leftScreen) {
+        $("doneTitle").textContent = "Тест завершён досрочно ⚠️";
+        $("doneNote").className = "error";
+        $("doneNote").textContent = "Зафиксирован выход из окна теста или открытие приложения поверх экрана. Ответы автоматически отправлены.";
+      } else {
+        $("doneTitle").textContent = "Ответы отправлены ✅";
+        $("doneNote").className = "ok";
+        $("doneNote").textContent = "Работа сохранена! Учитель уже видит твой результат.";
       }
       $("doneScore").textContent = scoreText;
       $("doneMeta").textContent = `${attempt.name} (${attempt.cls}) · ${formatDate(finishedAt)}`;
@@ -1545,11 +1673,18 @@ const Student = (function () {
       : { questions: test.questions };
 
     setError($("submitError"), "");
-    renderCurrentQuestion();
     show("test");
+    examActive = true;
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+    renderCurrentQuestion();
     startTimer(test.timeLimit);
     window.scrollTo(0, 0);
   };
+
+  $("confirmYesBtn").onclick = () => submit({ timedOut: false, leftScreen: false });
+  $("confirmNoBtn").onclick = () => { $("confirmBox").hidden = true; };
 
   $("quizForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1561,11 +1696,52 @@ const Student = (function () {
     }
     const answers = collectAnswers();
     const skipped = order.questions.filter((q) => isEmpty(answers[q.id])).length;
-    if (skipped && !confirm(`Без ответа вопросов: ${skipped}. Всё равно отправить?`)) return;
-    submit(false);
+    if (skipped) {
+      $("confirmText").textContent = `Без ответа вопросов: ${skipped}. Всё равно отправить?`;
+      $("confirmBox").hidden = false;
+      return;
+    }
+    submit({ timedOut: false, leftScreen: false });
   });
 
-  return { enter, stopTimer };
+  document.addEventListener("visibilitychange", () => {
+    if (examActive && document.hidden) {
+      submit({ timedOut: false, leftScreen: true });
+    }
+  });
+
+  window.addEventListener("blur", () => {
+    if (!examActive || submitted) return;
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => {
+      if (examActive && !submitted && (!document.hasFocus() || document.hidden)) {
+        submit({ timedOut: false, leftScreen: true });
+      }
+    }, 700);
+  });
+
+  window.addEventListener("focus", () => {
+    clearTimeout(blurTimer);
+    blurTimer = null;
+  });
+
+  window.addEventListener("pagehide", () => {
+    if (examActive && !submitted) {
+      submit({ timedOut: false, leftScreen: true });
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (!examActive || $("test").hidden) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => paintQuestionCanvases(), 120);
+  });
+
+  ["copy", "cut", "contextmenu"].forEach((evt) => {
+    $("test").addEventListener(evt, (e) => { e.preventDefault(); });
+  });
+
+  return { enter, stopTimer, stopExamGuards };
 })();
 
 // ===== Маршрутизация =====
@@ -1573,6 +1749,7 @@ function route() {
   const h = location.hash;
   if (h === "#teacher") {
     Student.stopTimer();
+    Student.stopExamGuards();
     showView("teacherView", "Кабинет учителя");
     Teacher.enter();
   } else if (h === "#student") {
@@ -1581,6 +1758,7 @@ function route() {
     Student.enter();
   } else {
     Student.stopTimer();
+    Student.stopExamGuards();
     Teacher.stopAll();
     showView("homeView", "Тесты");
   }

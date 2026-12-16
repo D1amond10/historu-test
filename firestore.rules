@@ -28,6 +28,7 @@ rules_version = '2';
 //   - startedAt: int or float (required, > 0)
 //   - finishedAt: int or float (required, > 0, >= startedAt)
 //   - timedOut: bool (required)
+//   - leftScreen: bool (required)
 //   - answers: map (required, size <= 200)
 //
 // Collection: publicTests/{testId}
@@ -174,6 +175,7 @@ service cloud.firestore {
                'startedAt',
                'finishedAt',
                'timedOut',
+               'leftScreen',
                'answers'
              ]) &&
              data.v is int &&
@@ -186,6 +188,7 @@ service cloud.firestore {
              isPositiveNumber(data.finishedAt) &&
              data.finishedAt >= data.startedAt &&
              data.timedOut is bool &&
+             data.leftScreen is bool &&
              data.answers is map &&
              data.answers.size() <= 200;
     }
