@@ -84,8 +84,8 @@ input[type=text], input[type=password], input[type=number], textarea, select {
 .opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin: 6px 0; cursor: pointer; }
 .opt input { margin: 3px 0 0; flex-shrink: 0; }
 .q-canvas, .opt-canvas { display: block; width: 100%; pointer-events: none; }
-#test, #test * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#test input[type=text] { user-select: text; -webkit-user-select: text; }
+#test, #test * { user-select: none; -webkit-user-select: none; -moz-user-select: none; -webkit-touch-callout: none; }
+#test input[type=text] { user-select: text; -webkit-user-select: text; -moz-user-select: text; }
 
 .item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 0;
         border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -306,6 +306,7 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
       <p id="doneNote" class="ok">Работа сохранена! Учитель уже видит твой результат.</p>
       <div id="doneScore" class="card" style="background:#eff6ff;border:1px solid #bfdbfe;text-align:center;font-size:18px;font-weight:700;margin:12px 0"></div>
       <p class="muted" id="doneMeta"></p>
+      <button id="retryDoneBtn" class="btn secondary" type="button" hidden>Повторить отправку</button>
     </section>
   </main>
 </div>
@@ -1287,6 +1288,9 @@ const Student = (function () {
   let submitted = false;
   let examActive = false;
   let blurTimer = null;
+  let guardIntervalId = null;
+  let lastGuardAt = 0;
+  let lostFocusAt = 0;
   let resizeTimer = null;
 
   function stopTimer() {
@@ -1298,11 +1302,42 @@ const Student = (function () {
     examActive = false;
     clearTimeout(blurTimer);
     blurTimer = null;
+    clearInterval(guardIntervalId);
+    guardIntervalId = null;
+    lostFocusAt = 0;
     clearTimeout(resizeTimer);
     resizeTimer = null;
     if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     }
+  }
+
+  function startExamGuards() {
+    stopExamGuards();
+    examActive = true;
+    lastGuardAt = Date.now();
+    lostFocusAt = 0;
+
+    guardIntervalId = setInterval(() => {
+      if (!examActive || submitted) return;
+      const now = Date.now();
+      const gap = now - lastGuardAt;
+      lastGuardAt = now;
+
+      if (document.hidden || gap > 2500) {
+        submit({ timedOut: false, leftScreen: true });
+        return;
+      }
+
+      if (!document.hasFocus()) {
+        if (!lostFocusAt) lostFocusAt = now;
+        if (now - lostFocusAt >= 600) {
+          submit({ timedOut: false, leftScreen: true });
+        }
+      } else {
+        lostFocusAt = 0;
+      }
+    }, 400);
   }
 
   function show(id) {
@@ -1314,14 +1349,77 @@ const Student = (function () {
     el.hidden = !msg;
   }
 
-  function enter() {
+  const SUBMITTED_KEY = "quiz_submitted_v1";
+  const PENDING_KEY = "quiz_pending_v1";
+
+  function loadPendingResult() {
+    try {
+      return JSON.parse(localStorage.getItem(PENDING_KEY)) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function savePendingResult(res) {
+    try {
+      if (res) localStorage.setItem(PENDING_KEY, JSON.stringify(res));
+      else localStorage.removeItem(PENDING_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  let flushingPending = false;
+
+  async function flushPendingResult() {
+    if (flushingPending) return true;
+    const pending = loadPendingResult();
+    if (!pending || !isConfigured) return false;
+    flushingPending = true;
+
+    $("doneTitle").textContent = pending.leftScreen ? "Тест завершён досрочно ⚠️" : "Ответы отправлены ✅";
+    $("doneNote").className = pending.leftScreen ? "error" : "ok";
+    $("doneNote").textContent = "Отправка сохранённых ответов...";
+    $("doneScore").textContent = "Идёт отправка...";
+    $("doneMeta").textContent = `${pending.name} (${pending.cls}) · ${formatDate(pending.finishedAt)}`;
+    $("retryDoneBtn").hidden = true;
+    show("done");
+
+    try {
+      await addDoc(collection(db, "tests", pending.testId, "results"), pending);
+      markSubmittedTest(pending.testId);
+      savePendingResult(null);
+      let scoreText = "Ответы сохранены.";
+      try {
+        const keySnap = await getDoc(doc(db, "answerKeys", pending.testId));
+        if (keySnap.exists()) {
+          const g = gradeAttempt(keySnap.data(), pending);
+          scoreText = `Набрано баллов: ${g.score} из ${g.max} (${g.percent}%)`;
+        }
+      } catch {
+        // Fallback if answerKeys is unavailable
+      }
+      $("doneNote").textContent = pending.leftScreen
+        ? "Зафиксирован выход из окна теста или открытие приложения поверх экрана. Ответы автоматически отправлены."
+        : "Работа сохранена! Учитель уже видит твой результат.";
+      $("doneScore").textContent = scoreText;
+    } catch (err) {
+      $("doneNote").textContent = `Не удалось отправить ответы автоматически (${err.message}). Нажми кнопку ниже.`;
+      $("doneScore").textContent = "Ожидает отправки";
+      $("retryDoneBtn").hidden = false;
+    } finally {
+      flushingPending = false;
+    }
+    return true;
+  }
+
+  async function enter() {
     stopTimer();
     stopExamGuards();
     setError($("codeError"), "");
+    if (await flushPendingResult()) return;
     show("enter");
   }
-
-  const SUBMITTED_KEY = "quiz_submitted_v1";
 
   function loadSubmittedMap() {
     try {
@@ -1615,9 +1713,23 @@ const Student = (function () {
       answers: collectAnswers(),
     };
 
+    if (leftScreen) {
+      markSubmittedTest(test.id);
+      savePendingResult(result);
+      $("doneTitle").textContent = "Тест завершён досрочно ⚠️";
+      $("doneNote").className = "error";
+      $("doneNote").textContent = "Зафиксирован выход из окна теста или открытие приложения поверх экрана. Идёт отправка ответов...";
+      $("doneScore").textContent = "Идёт отправка...";
+      $("doneMeta").textContent = `${attempt.name} (${attempt.cls}) · ${formatDate(finishedAt)}`;
+      $("retryDoneBtn").hidden = true;
+      show("done");
+      window.scrollTo(0, 0);
+    }
+
     try {
       await addDoc(collection(db, "tests", test.id, "results"), result);
       markSubmittedTest(test.id);
+      savePendingResult(null);
       let scoreText = "Ответы сохранены.";
       try {
         const keySnap = await getDoc(doc(db, "answerKeys", test.id));
@@ -1639,16 +1751,25 @@ const Student = (function () {
       }
       $("doneScore").textContent = scoreText;
       $("doneMeta").textContent = `${attempt.name} (${attempt.cls}) · ${formatDate(finishedAt)}`;
+      $("retryDoneBtn").hidden = true;
       show("done");
       window.scrollTo(0, 0);
     } catch (err) {
-      submitted = false;
-      setError($("submitError"), `Не удалось отправить ответы: ${err.message}. Нажми кнопку ещё раз.`);
+      if (leftScreen) {
+        $("doneNote").textContent = `Зафиксирован выход из окна теста, но сеть была приостановлена (${err.message}). Нажми «Повторить отправку».`;
+        $("doneScore").textContent = "Ожидает отправки";
+        $("retryDoneBtn").hidden = false;
+      } else {
+        submitted = false;
+        setError($("submitError"), `Не удалось отправить ответы: ${err.message}. Нажми кнопку ещё раз.`);
+      }
     } finally {
       $("submitBtn").disabled = false;
       $("submitBtn").textContent = "Отправить ответы";
     }
   }
+
+  $("retryDoneBtn").onclick = () => flushPendingResult();
 
   $("startBtn").onclick = () => {
     if (test && hasSubmittedTest(test.id)) {
@@ -1674,12 +1795,12 @@ const Student = (function () {
 
     setError($("submitError"), "");
     show("test");
-    examActive = true;
     if (document.documentElement.requestFullscreen) {
       document.documentElement.requestFullscreen().catch(() => {});
     }
     renderCurrentQuestion();
     startTimer(test.timeLimit);
+    startExamGuards();
     window.scrollTo(0, 0);
   };
 
@@ -1707,6 +1828,8 @@ const Student = (function () {
   document.addEventListener("visibilitychange", () => {
     if (examActive && document.hidden) {
       submit({ timedOut: false, leftScreen: true });
+    } else if (!document.hidden && loadPendingResult() && !$("done").hidden) {
+      flushPendingResult();
     }
   });
 
@@ -1717,12 +1840,22 @@ const Student = (function () {
       if (examActive && !submitted && (!document.hasFocus() || document.hidden)) {
         submit({ timedOut: false, leftScreen: true });
       }
-    }, 700);
+    }, 550);
   });
 
   window.addEventListener("focus", () => {
     clearTimeout(blurTimer);
     blurTimer = null;
+    lostFocusAt = 0;
+    if (loadPendingResult() && !$("done").hidden) {
+      flushPendingResult();
+    }
+  });
+
+  window.addEventListener("online", () => {
+    if (loadPendingResult() && !$("done").hidden) {
+      flushPendingResult();
+    }
   });
 
   window.addEventListener("pagehide", () => {
@@ -1737,7 +1870,7 @@ const Student = (function () {
     resizeTimer = setTimeout(() => paintQuestionCanvases(), 120);
   });
 
-  ["copy", "cut", "contextmenu"].forEach((evt) => {
+  ["copy", "cut", "contextmenu", "dragstart"].forEach((evt) => {
     $("test").addEventListener(evt, (e) => { e.preventDefault(); });
   });
 
